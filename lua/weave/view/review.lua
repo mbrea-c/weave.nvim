@@ -1,6 +1,8 @@
 -- Two normal windows in a dedicated tab, each with its own Fibrous canvas.
 local mount = require("fibrous.inline.mount")
 local ui = require("fibrous.inline.components")
+local Highlight = require("fibrous.doc.highlight")
+local Snippet = require("fibrous.doc.snippet")
 local Review = require("weave.review")
 local Registry = require("weave.registry")
 local Picker = require("weave.view.review_picker")
@@ -16,13 +18,41 @@ local function label(text, hl, press)
     role = press and "button", on_press = press } }
 end
 
+local function syntax_lines(text, lang)
+  if type(text) ~= "string" then return end
+  local ok, lines = pcall(Highlight.code_lines, text, lang)
+  if ok then return lines end
+end
+
+local function review_rows(file)
+  local rows = Review.rows(file)
+  local ft = Snippet.lang_of({ ref = { path = file.path } })
+  if ft and rows[1].header then
+    local lang = vim.treesitter.language.get_lang(ft)
+    local before = syntax_lines(file.before, lang)
+    local after = syntax_lines(file.after, lang)
+    for _, row in ipairs(rows) do
+      row.syntax = (after and after[row.new]) or (before and before[row.old])
+    end
+  end
+  return rows
+end
+
+local fills = { ["+"] = "DiffAdd", ["-"] = "DiffDelete" }
+local signs = { ["+"] = "Added", ["-"] = "Removed" }
+
 local function detail(_, props)
   local children = { label(props.path or "No changed files", "Title") }
   for _, row in ipairs(props.rows) do
-    local hl = row.heading and "DiffText" or ({ ["+"] = "DiffAdd", ["-"] = "DiffDelete" })[row.text:sub(1, 1)]
-    local actor = row.actor and (row.actor:match("^Agent #%d+") or row.actor)
-    local text = actor and { { ("%-9s "):format(actor), hl = "Comment" }, row.text } or row.text
-    children[#children + 1] = label(text, hl, row.heading and props.comment or nil)
+    if row.old or row.new then
+      local sign = row.text:sub(1, 1)
+      local actor = row.actor and (row.actor:match("^Agent #%d+") or row.actor) or ""
+      local text = { { ("%-9s "):format(actor), hl = "Comment" }, { sign, hl = signs[sign] } }
+      vim.list_extend(text, row.syntax or { row.text:sub(2) })
+      children[#children + 1] = { comp = ui.label, props = { text = text, style = { hl = fills[sign] } } }
+    else
+      children[#children + 1] = label(row.text, row.heading and "DiffText" or "Comment", row.heading and props.comment or nil)
+    end
   end
   return { comp = ui.col, children = children }
 end
@@ -44,6 +74,33 @@ local function file_groups(v)
     table.insert(groups[key], path)
   end
   return groups
+end
+
+local status_colors = { A = "Added", D = "Removed", M = "Changed" }
+
+local function file_row(v, path, name)
+  local file = v.result.files[path]
+  local status = file.before == nil and "A" or file.after == nil and "D" or "M"
+  local added, deleted = "+" .. (file.added or "?"), "-" .. (file.deleted or "?")
+  name = vim.fn.strtrans(name)
+  return { comp = ui.label, props = {
+    role = "button", on_press = function() v.select(path) end,
+    fill = function(width)
+      -- Reserve space for the status and counts before shortening a long path.
+      local room = width - #added - #deleted - 4
+      local display = name
+      if vim.api.nvim_strwidth(display) > room then display = vim.fn.pathshorten(display) end
+      if vim.api.nvim_strwidth(display) > room then
+        local ellipsis = "…"
+        local keep = room - vim.api.nvim_strwidth(ellipsis)
+        display = keep >= 0 and vim.fn.printf("%.*S", keep, display) .. ellipsis or ""
+      end
+      return {
+        { status .. " ", hl = status_colors[status] }, { display, hl = path == v.path and "Title" or nil },
+        { " " .. added, hl = "Added" }, { " " .. deleted, hl = "Removed" },
+      }
+    end,
+  } }
 end
 
 local function sidebar(_, props)
@@ -72,8 +129,7 @@ local function sidebar(_, props)
     end
     for _, path in ipairs(groups[name]) do
       local short = name == "." and path or path:sub(#name + 2)
-      children[#children + 1] = label(short, path == v.path and "Title" or "Normal",
-        function() v.select(path); vim.api.nvim_set_current_win(v.detail.winid) end)
+      children[#children + 1] = file_row(v, path, short)
     end
   end
   return { comp = ui.col, children = children }
@@ -126,9 +182,11 @@ function M.open(state)
   end
   local function comment() require("weave.feedback").comment_line() end
   function v.select(path)
+    local changed = v.path ~= path
     v.path = path
-    v.rows = path and Review.rows(v.result.files[path]) or {}
+    v.rows = path and review_rows(v.result.files[path]) or {}
     v.detail.set_props({ path = path, rows = v.rows, comment = comment })
+    if changed then vim.api.nvim_win_set_cursor(v.detail.winid, { 1, 0 }) end
     v.list.set_props({ view = v })
   end
   function v.refresh()

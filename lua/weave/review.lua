@@ -262,6 +262,17 @@ start_observer = function()
   end, remember)
 end
 
+-- Count changed lines against the same base used to display the unified diff.
+local function line_counts(before, after)
+  if before == Workspace.unavailable or after == Workspace.unavailable then return nil, nil end
+  local added, deleted = 0, 0
+  for _, hunk in ipairs(diff(before, after, { result_type = "indices" })) do
+    added = added + hunk[4]
+    deleted = deleted + hunk[2]
+  end
+  return added, deleted
+end
+
 function M.refresh(s)
   assert(not s.closed, "Review conversation has closed")
   local j = assert(s.journal, s.error)
@@ -294,7 +305,8 @@ function M.refresh(s)
       if a ~= false and b ~= false then
         local checkpoint = histories[path] and checkpoints[path]
         if not histories[path] then checkpoint = b end
-        files[path] = { path = path, before = a, after = b, checkpoint = Workspace.content(checkpoint),
+        local added, deleted = line_counts(a, b)
+        files[path] = { path = path, before = a, after = b, added = added, deleted = deleted, checkpoint = Workspace.content(checkpoint),
           git = git_paths[path], events = histories[path] or {} }
       end
     end

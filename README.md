@@ -541,8 +541,12 @@ panel** button makes it the tab's selection. `q` closes.
 ### Workspace diff review
 
 Run `:Weave review` to open a dedicated Neovim tab with two Fibrous panes.
-Select a changed file on the left with Return to focus its unified diff. Use
-`<C-w>h` to return to the file list, `r` to refresh, and `q` to close.
+Each file shows its status (`A` created, `M` modified, `D` deleted) and the
+lines added and removed against the selected base, for example `M init.lua +8 -3`.
+A `?` means a version is unavailable for counting. Press Return on a filename
+to preview its unified diff and keep browsing from the file list. The preview
+uses the file’s Tree-sitter parser for syntax colors. Use `<C-w>l` to enter the
+diff, `<C-w>h` to return, `r` to refresh, and `q` to close.
 The displayed revision stays fixed while you read. Widget mode navigates files
 and hunk headers. Use Visual mode or toggle widget mode off for individual lines.
 
