@@ -7,6 +7,7 @@ describe("the draft header in a real terminal", function()
     termdraw.drive({
       rtp = { fibrous, vim.fn.getcwd() }, cols = 100, rows = 30,
       init = ([[
+        vim.o.background = "dark"
         vim.o.termguicolors = true
         vim.api.nvim__inspect_cell(1, 0, 0) -- enable highlight inspection before the first panel redraw
         require("weave").setup({})
@@ -47,6 +48,7 @@ describe("the draft header in a real terminal", function()
               sample.header_surface = surface
               for col = x - 2, x - 3 + vim.api.nvim_win_get_width(input) do
                 local cell = vim.api.nvim__inspect_cell(1, y - 1, col - 1)
+                if col == x - 2 then sample.glyph_fg = cell[2].foreground end
                 if cell[2].background ~= surface then
                   sample.wrong_cell = col
                   break
@@ -106,6 +108,10 @@ describe("the draft header in a real terminal", function()
       assert.equal(" ", sample.gap)
       assert.equal(1, vim.api.nvim_strwidth(sample.glyph))
     end
+    assert.equal(0x83adf5, waiting.glyph_fg)
+    assert.equal(0x7295c6, blurred.glyph_fg)
+    assert.equal(0xdfd86e, thinking.glyph_fg)
+    assert.equal(0xf57777, first.glyph_fg)
     assert.equal("✧", waiting.glyph)
     assert.equal("!", approval.glyph)
     assert.is_true(first.moved)

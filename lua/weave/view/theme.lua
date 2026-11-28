@@ -14,9 +14,9 @@ M.PROMPT_WAITING_HL = "WeavePromptWaiting"
 M.PROMPT_WAITING_FOCUSED_HL = "WeavePromptWaitingFocused"
 -- Keep the existing activity and shimmer highlight names for Generating.
 M.PROMPT_ACTIVE = {
-  busy = { hl = "WeavePromptBusy", dark = 0x83adf5, light = 0x315fa6, cterm = { 111, 25 } },
-  thinking = { hl = "WeavePromptThinking", dark = 0xc1a0e9, light = 0x78449b, cterm = { 183, 97 } },
-  generating = { hl = "WeavePromptActivity", dark = 0x78cec2, light = 0x08776e, cterm = { 79, 30 } },
+  busy = { hl = "WeavePromptBusy", dark = 0xc1a0e9, light = 0x78449b, cterm = { 183, 97 } },
+  thinking = { hl = "WeavePromptThinking", dark = 0xdfd86e, light = 0x756900, cterm = { 186, 100 } },
+  generating = { hl = "WeavePromptActivity", dark = 0xf57777, light = 0xb53238, cterm = { 210, 124 } },
 }
 for status, palette in pairs(M.PROMPT_ACTIVE) do
   palette.shimmer = {}
@@ -207,10 +207,10 @@ local function define_panel_highlights()
   end
   vim.api.nvim_set_hl(0, M.PROMPT_HEADER_HL, { bg = header_bg, ctermbg = header_cterm, default = true })
   vim.api.nvim_set_hl(0, M.PROMPT_WAITING_HL, {
-    fg = dark and 0x98a1af or 0x68707a, ctermfg = dark and 246 or 242, default = true,
+    fg = dark and 0x7295c6 or 0x586f95, ctermfg = 67, default = true,
   })
   vim.api.nvim_set_hl(0, M.PROMPT_WAITING_FOCUSED_HL, {
-    fg = dark and 0xa0c987 or 0x486c31, ctermfg = dark and 150 or 64, default = true,
+    fg = dark and 0x83adf5 or 0x315fa6, ctermfg = dark and 111 or 25, default = true,
   })
   vim.api.nvim_set_hl(0, M.PROMPT_APPROVAL_HL, {
     fg = dark and 0xe8b76c or 0x955a13, ctermfg = dark and 215 or 130, default = true,

@@ -142,9 +142,9 @@ The panel is **one docked pane** with three regions:
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
   left and the permission preset and pending feedback on the right. A one-cell
-  star pulses beside the shimmering activity word. By default, `Busy` is blue,
-  `Thinking` violet, and `Generating` teal. The star rests at `✧ Waiting` and
-  turns green when the draft has focus. A steady amber `! Needs approval`
+  star pulses beside the shimmering activity word. By default, `Busy` is violet,
+  `Thinking` yellow, and `Generating` red. The star rests at `✧ Waiting` in
+  muted blue, with a stronger blue when the draft has focus. A steady amber `! Needs approval`
   marks a pending request.
 
 Closing the pane (`:q` / `<C-w>q`) closes the panel but **leaves the session
