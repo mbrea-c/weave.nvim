@@ -148,6 +148,7 @@ function M.UserEntry(_, props)
   return {
     comp = ui.col,
     props = {
+      widget_mode_target = true,
       on_key = peek_keys(props.entry),
       source_entry = source(props, "entry"),
       style = {
@@ -171,6 +172,7 @@ function M.TutorEntry(_, props)
   return {
     comp = ui.col,
     props = {
+      widget_mode_target = true,
       source_entry = source(props, "entry"),
       on_key = Keys.on_key("peek", function()
         Peek.open(entry.payload or entry.text or "", "tutor", "diff")
@@ -196,7 +198,7 @@ end
 function M.ThoughtEntry(_, props)
   return {
     comp = ui.col,
-    props = { on_key = peek_keys(props.entry), source_entry = source(props, "entry") },
+    props = { widget_mode_target = true, on_key = peek_keys(props.entry), source_entry = source(props, "entry") },
     children = {
       { comp = ui.label, props = { text = "[thinking]", style = { text_hl = Theme.THINKING_TAG_HL } } },
       {
@@ -238,11 +240,12 @@ function M.AgentEntry(_, props)
     if tail ~= "" then
       children[#children + 1] = { comp = ui.paragraph, props = { text = tail, source = source(props, "text", props.cut + 1) } }
     end
-    return { comp = ui.col, props = { gap = 1, on_key = peek_keys(entry), source_entry = source(props, "entry") }, children = children }
+    return { comp = ui.col, props = { widget_mode_target = true, gap = 1, on_key = peek_keys(entry), source_entry = source(props, "entry") }, children = children }
   end
   return {
     comp = ui.markdown,
     props = {
+      widget_mode_target = true,
       text = entry.text,
       source = source(props), source_entry = source(props, "entry"),
       -- streaming OR "prettify off" both render the raw source (no parse)
@@ -263,7 +266,7 @@ end
 function M.ToolCallEntry(_, props)
   return {
     comp = ui.col,
-    props = { source_entry = source(props, "entry"), on_key = vim.tbl_extend("force", tool_peek_keys(props.block),
+    props = { widget_mode_target = true, source_entry = source(props, "entry"), on_key = vim.tbl_extend("force", tool_peek_keys(props.block),
       Keys.on_key("toggle_tool_call", function()
         props.store:toggle_tool_call(props.block.tool_call_id)
       end)) },
@@ -317,7 +320,7 @@ function M.PermissionBlock(_, props)
 
   return {
     comp = ui.col,
-    props = { style = { border = "rounded", padding = { x = 1 } } },
+    props = { widget_mode_target = true, style = { border = "rounded", padding = { x = 1 } } },
     children = children,
   }
 end

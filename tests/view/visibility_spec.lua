@@ -20,6 +20,40 @@ local function screen(win)
 end
 
 describe("viewport transcript", function()
+  it("jumps across a viewport-sized message with widget keys in a real terminal", function()
+    local fibrous = vim.fn.fnamemodify(debug.getinfo(require("fibrous.inline.mount").split, "S").source:sub(2), ":p:h:h:h:h")
+    local log = vim.fn.tempname()
+    require("fibrous.bench.termdraw").drive({
+      rtp = { fibrous, vim.fn.getcwd() }, cols = 90, rows = 26,
+      init = ([[
+        local store = require("weave.session_store"):new()
+        local prefs = require("weave.view.prefs"):new()
+        prefs:set("follow", false)
+        prefs:set("conceal_markdown", false)
+        for i = 1, 50 do store:append_entry({ kind = "agent", text = "earlier " .. i }) end
+        store:append_entry({ kind = "agent", text = "Long entry\n" .. ("body\n"):rep(110) })
+        for i = 1, 50 do store:append_entry({ kind = "agent", text = "later " .. i }) end
+        local panel = require("weave.view.panel").open({ store = store, prefs = prefs, content_visibility = "auto" })
+        vim.api.nvim_set_current_win(panel.transcript.winid)
+        store:reveal_entry(51)
+        store:reveal_entry(101)
+        store:reveal_entry(51)
+        _G.capture = function()
+          vim.fn.writefile({ vim.trim(vim.api.nvim_get_current_line()), tostring(vim.fn.line("w0")) }, %q, "a")
+        end
+      ]]):format(log),
+      steps = { { lua = "capture()", wait_ms = 100 }, { send = "j", wait_ms = 200 },
+        { lua = "capture()", wait_ms = 100 }, { send = "k", wait_ms = 200 }, { lua = "capture()", wait_ms = 100 } },
+    })
+    local rows = vim.fn.readfile(log)
+    vim.fn.delete(log)
+    assert.equal("Long entry", rows[1])
+    assert.equal("later 1", rows[3])
+    assert.is_true(tonumber(rows[4]) > tonumber(rows[2]))
+    -- The previous message can be partially visible when approached from below.
+    assert.is_true(rows[5] == "Long entry" or rows[5] == "body")
+  end)
+
   it("paints the first message after a native jump from the followed tail", function()
     local store, prefs = seeded(), Prefs:new()
     local p = Panel.open({store = store, prefs = prefs, content_visibility = "auto"})
