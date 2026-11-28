@@ -140,8 +140,10 @@ The panel is **one docked pane** with three regions:
 - **Sidebar** — session metadata, view toggles, the active permission preset,
   the task list, running terminal tasks, MCP servers, your pending
   flush (unsent comments and edits), and any pending permission request.
-- **Prompt** shows the active permission preset in its title. The border marks
-  keyboard focus, and an animated indicator shows when the agent is working.
+- **Prompt** has a shaded draft area. The row above it shows activity on the
+  left and the permission preset and pending feedback on the right. `Waiting`
+  and its ripple brighten when the draft has focus. The ripple animates during
+  `Thinking` and `Generating`, then holds still for `Needs approval`.
 
 Closing the pane (`:q` / `<C-w>q`) closes the panel but **leaves the session
 running** — reopen with `:Weave`.
@@ -167,9 +169,10 @@ This layout requires fibrous's inline `overflow = "hidden"` support.
 ### Panel colors
 
 A colorscheme can set `WeavePanelSurface` for the dock and transcript and
-`WeavePanelDivider` for the sidebar divider. The draft keeps its
-`WeavePromptSurface` background when focus moves away. `FibrousBorderFocus`
-marks the focused input.
+`WeavePanelDivider` for the sidebar divider. The draft uses `WeavePromptSurface`
+when focus is elsewhere and `WeavePromptFocusedSurface` while editing. The
+status text and ripple use `WeavePromptWaiting`, `WeavePromptWaitingFocused`,
+`WeavePromptActivity`, or `WeavePromptApproval`.
 
 Set `WeaveUserBubble` to color user messages and the pinned prompt strip, and
 `WeaveUserMarker` for their leading markers. User-message borders follow the
@@ -243,9 +246,9 @@ Type `/` at the start of the prompt for slash-command completion. `/new`
 
 ### Prompt queue & history
 
-A prompt sent while a turn is running is **queued** — queued prompts stack just
-above the prompt box (between the water indicator and the box) and are sent in
-order as the turn ends. The prompt box is a movable edit-cursor over that stack:
+A prompt sent while a turn is running is **queued**. Queued prompts stack above
+the draft header and are sent in order as the turn ends. You can move the draft
+through the queue to edit an entry.
 
 - `<C-Up>`/`<C-Down>` walk it up and down — onto a **queued** prompt it moves
   there to edit it in place (earlier queued above, later below), and past the
@@ -262,8 +265,8 @@ order as the turn ends. The prompt box is a movable edit-cursor over that stack:
   separately, rebind `keys.interrupt_and_send` (for example to `<F8>`).
   `<C-c>` cancels pending steers but keeps ordinary rows.
 
-**Flush with next message** is on by default per session. The lower-right
-prompt border shows what your next human send will carry, for example
+**Flush with next message** is on by default per session. The right side of the
+draft header shows what your next message will carry, for example
 `2 comments · 1 file`. Submitting reserves those exact comments and tracked
 edits for that row; its dim count moves with it, and deleting the row releases
 them. Later changes belong to later messages. Editing or promoting a queued
@@ -295,8 +298,8 @@ kind rather than just the one in front of you. The **once** options are not
 highlighted, and neither are the always options on an agent-side ACP request,
 whose bookkeeping is the agent's own and leaves weave's store untouched.
 
-`;;p` cycles the active preset; the prompt border colour is an ambient
-reminder. Nine builtins ship: four shapes, once per [sandbox mode](#sandbox),
+`;;p` cycles the active preset. Its name and color appear in the draft header.
+Nine builtins ship: four shapes, once per [sandbox mode](#sandbox),
 plus **YOLO** for the sandbox being on.
 
 | | with the sandbox **on** (default) | with it **off** |
@@ -965,7 +968,7 @@ overrides it for that panel.
 | `content_visibility` | `string` | `"button"` | `"auto"` opts into viewport rendering; offscreen native buffer rows are blank |
 | `width` | `integer` | `100` | Total docked panel width (columns) |
 | `sidebar_width` | `integer` | `30` | Sidebar column width (clamped to at most half the panel) |
-| `prompt_height` | `integer` | `6` | Resting prompt height (rows, incl. the status row); the box auto-grows with its content, up to 8 text rows |
+| `prompt_height` | `integer` | `4` | Resting prompt height including the status row. The draft grows with its content, up to 8 text rows. |
 
 `edits` configures how edit batches reach the agent (whether they do at all is
 the `track_edits`/`auto_send_edits` runtime [settings](#settings)):

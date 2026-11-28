@@ -8,6 +8,11 @@ local M = {}
 
 M.PANEL_HL = "WeavePanelSurface"
 M.PROMPT_HL = "WeavePromptSurface"
+M.PROMPT_FOCUSED_HL = "WeavePromptFocusedSurface"
+M.PROMPT_WAITING_HL = "WeavePromptWaiting"
+M.PROMPT_WAITING_FOCUSED_HL = "WeavePromptWaitingFocused"
+M.PROMPT_ACTIVITY_HL = "WeavePromptActivity"
+M.PROMPT_APPROVAL_HL = "WeavePromptApproval"
 M.PROMPT_TITLE_HL = "WeavePromptTitle"
 M.DIVIDER_HL = "WeavePanelDivider"
 
@@ -147,6 +152,16 @@ local function global_highlight(name)
   return {}
 end
 
+local function blend(bg, fg, amount)
+  local mixed = 0
+  for _, shift in ipairs({ 16, 8, 0 }) do
+    local b = bit.band(bit.rshift(bg, shift), 0xff)
+    local f = bit.band(bit.rshift(fg, shift), 0xff)
+    mixed = bit.bor(mixed, bit.lshift(math.floor(b + (f - b) * amount + 0.5), shift))
+  end
+  return mixed
+end
+
 local function define_panel_highlights()
   vim.api.nvim_set_hl(0, M.PANEL_HL, { link = "NormalFloat", default = true })
   vim.api.nvim_set_hl(0, M.PROMPT_HL, { link = "Pmenu", default = true })
@@ -158,14 +173,19 @@ local function define_panel_highlights()
   vim.api.nvim_set_hl(0, M.USER_MSG_HL, { fg = normal.fg, default = true })
   vim.api.nvim_set_hl(0, M.PROMPT_TITLE_HL, { fg = normal.fg, default = true })
   if normal.bg and normal.fg then
-    local mixed = 0
-    for _, shift in ipairs({ 16, 8, 0 }) do
-      local b = bit.band(bit.rshift(normal.bg, shift), 0xff)
-      local f = bit.band(bit.rshift(normal.fg, shift), 0xff)
-      mixed = bit.bor(mixed, bit.lshift(math.floor(b + (f - b) * 0.1 + 0.5), shift))
-    end
-    vim.api.nvim_set_hl(0, M.USER_BUBBLE_HL, { bg = mixed, default = true })
+    vim.api.nvim_set_hl(0, M.USER_BUBBLE_HL, { bg = blend(normal.bg, normal.fg, 0.1), default = true })
   end
+  local prompt = global_highlight(M.PROMPT_HL)
+  local bg = prompt.bg or normal.bg or (vim.o.background == "dark" and 0x202020 or 0xeeeeee)
+  local fg = prompt.fg or normal.fg or (vim.o.background == "dark" and 0xffffff or 0x101010)
+  vim.api.nvim_set_hl(0, M.PROMPT_FOCUSED_HL, { bg = blend(bg, fg, 0.10), fg = fg, default = true })
+  vim.api.nvim_set_hl(0, M.PROMPT_WAITING_HL, { link = "Comment", default = true })
+  vim.api.nvim_set_hl(0, M.PROMPT_WAITING_FOCUSED_HL, { link = "Special", default = true })
+  local accent = global_highlight("DiagnosticInfo")
+  vim.api.nvim_set_hl(0, M.PROMPT_ACTIVITY_HL, {
+    fg = blend(normal.bg or bg, accent.fg or fg, 0.72), ctermfg = accent.ctermfg, default = true,
+  })
+  vim.api.nvim_set_hl(0, M.PROMPT_APPROVAL_HL, { link = "DiagnosticWarn", default = true })
   local bubble = global_highlight(M.USER_BUBBLE_HL)
   if bubble.bg or bubble.ctermbg then
     vim.api.nvim_set_hl(0, M.USER_BUBBLE_BORDER_HL, {
@@ -224,23 +244,12 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 -- Permission options that PERSIST: answering one writes a rule into weave's
 -- client-side permission store, so it changes how every future call resolves
 -- rather than just this one. Amber, the same "this is not the default path"
--- signal the auto prompt border uses.
+-- signal used for the Auto permission preset.
 M.PERMISSION_PERSIST_HL = "WeavePermissionPersist"
 vim.api.nvim_set_hl(0, M.PERMISSION_PERSIST_HL, { fg = "#e0af68", bold = true, default = true })
 
--- Prompt border per permission PRESET (keyed by preset name; custom presets
--- fall back to `ask`): an ambient reminder of how permission requests are
--- being answered while typing. ask is the neutral fibrous border
--- (FibrousBorder) so the buffer-mounted sidebar reads as one surface — the
--- prompt is a PAINTED border, not a real float, and FloatBorder made it stand
--- out against the Normal background; read-only is blue, edit purple, auto
--- amber — the mode palette from STATUS_DEFAULT_FG.
---
--- The unsandboxed_* presets reuse their shape's colour (the title already
--- says "unsandboxed"), with one exception: unsandboxed auto — no confinement
--- AND no prompts — gets its own red, because it is the only state where
--- nothing at all stands between the agent and the machine.
-M.PROMPT_BORDER_HL = {
+-- Permission preset labels keep their existing highlight names for colorschemes.
+M.PROMPT_PRESET_HL = {
   ask = "WeavePromptBorderAsk",
   read_only = "WeavePromptBorderReadOnly",
   edit = "WeavePromptBorderEdit",
@@ -251,22 +260,11 @@ M.PROMPT_BORDER_HL = {
   unsandboxed_auto = "WeavePromptBorderUnsandboxedAuto",
 }
 
-M.PROMPT_TITLE_EXTRA = {
-  ask = "ask",
-  read_only = "read-only",
-  edit = "edit ⏵",
-  auto = "auto ⏵⏵",
-  unsandboxed_ask = "unsandboxed",
-  unsandboxed_read_only = "unsandboxed, read-only",
-  unsandboxed_edit = "unsandboxed, edit ⏵",
-  unsandboxed_auto = "unsandboxed, auto ⏵⏵",
-}
-
-vim.api.nvim_set_hl(0, M.PROMPT_BORDER_HL.ask, { link = "FibrousBorder", default = true })
-vim.api.nvim_set_hl(0, M.PROMPT_BORDER_HL.read_only, { fg = "#7dcfff", default = true })
-vim.api.nvim_set_hl(0, M.PROMPT_BORDER_HL.edit, { fg = "#bb9af7", default = true })
-vim.api.nvim_set_hl(0, M.PROMPT_BORDER_HL.auto, { fg = "#e0af68", default = true })
-vim.api.nvim_set_hl(0, M.PROMPT_BORDER_HL.unsandboxed_auto, { fg = "#f7768e", default = true })
+vim.api.nvim_set_hl(0, M.PROMPT_PRESET_HL.ask, { link = M.PROMPT_TITLE_HL, default = true })
+vim.api.nvim_set_hl(0, M.PROMPT_PRESET_HL.read_only, { fg = "#7dcfff", default = true })
+vim.api.nvim_set_hl(0, M.PROMPT_PRESET_HL.edit, { fg = "#bb9af7", default = true })
+vim.api.nvim_set_hl(0, M.PROMPT_PRESET_HL.auto, { fg = "#e0af68", default = true })
+vim.api.nvim_set_hl(0, M.PROMPT_PRESET_HL.unsandboxed_auto, { fg = "#f7768e", default = true })
 
 -- Inline code feedback: the span a user has attached a comment to, highlighted
 -- in the CODE buffer itself (not in weave's own windows), so it has to be
@@ -293,32 +291,5 @@ vim.api.nvim_set_hl(0, M.ANNOTATION_TEXT_HL, { fg = "#7dcfff", italic = true, de
 --- bookkeeping the user can peek at, not messages they wrote.
 M.TUTOR_MSG_HL = "WeaveTutorMessage"
 vim.api.nvim_set_hl(0, M.TUTOR_MSG_HL, { link = "@comment", default = true })
-
--- Busy-water indicator. The height ramp is four groups (WeaveWater1..4, dim →
--- bright by fill height) plus a label group; UNLIKE the other groups these are
--- ANIMATED — view/water.lua rewrites their fg every frame while the sim runs,
--- fading between the per-state base colours below. So they're seeded here (no
--- `default`, since the component owns them) and the palette is exposed for
--- restyling. Consumed as `Theme.WATER_HL[height]` / `Theme.WATER_LABEL_HL`.
---- @type table<integer, string>
-M.WATER_HL = { "WeaveWater1", "WeaveWater2", "WeaveWater3", "WeaveWater4" }
-M.WATER_LABEL_HL = "WeaveWaterLabel"
-
--- The colour the water fades TOWARD in each activity state (blue idle → yellow
--- thinking → red generating; busy is the pre-stream warm-up; awaiting is the
--- agent blocked on YOUR approval — a distinct purple so a pending permission
--- reads as neither "your turn" nor plain streaming). `{r,g,b}` 0-255.
---- @type table<string, integer[]>
-M.WATER_STATE_FG = {
-  idle = { 0x5a, 0x7f, 0xd0 }, -- #5a7fd0 blue
-  thinking = { 0xe0, 0xaf, 0x68 }, -- #e0af68 yellow
-  generating = { 0xf7, 0x76, 0x8e }, -- #f7768e red
-  busy = { 0xff, 0x9e, 0x64 }, -- #ff9e64 orange
-  awaiting = { 0xbb, 0x9a, 0xf7 }, -- #bb9af7 purple — agent blocked on YOUR approval
-}
-for _, group in ipairs(M.WATER_HL) do
-  vim.api.nvim_set_hl(0, group, { fg = "#5a7fd0" })
-end
-vim.api.nvim_set_hl(0, M.WATER_LABEL_HL, { fg = "#5a7fd0", bold = true })
 
 return M

@@ -439,9 +439,7 @@ function M.Editor(ctx, props)
         end
       end,
       on_submit = save,
-      -- Bordered, like the prompt box: an empty unbordered input is literally
-      -- invisible — blank mirror rows on a blank canvas, with nothing to say
-      -- where to start typing.
+      -- The border identifies the editable region on the feedback canvas.
       style = {
         border = {
           "rounded",

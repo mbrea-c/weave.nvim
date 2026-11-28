@@ -1,11 +1,11 @@
 -- The prompt: a text_input wired for chat, ported from agentic's
 -- reactive/view/components/prompt.lua onto fibrous. NORMAL-mode <CR> submits and
 -- insert-mode <CR> is a newline (compose multi-line); <C-s> submits and <C-x>
--- steers after tools finish; <C-S-x> interrupts immediately in BOTH modes. The input border colour tracks the
--- permission mode; a water status row above it shows turn activity.
+-- steers after tools finish; <C-S-x> interrupts immediately in BOTH modes.
+-- Activity, permission preset and feedback share one row above the draft.
 --
--- Prompt queue + history (requests.md): queued prompts stack ABOVE the box,
--- between the waterline and the box. The box is a movable "edit cursor" over a
+-- Prompt queue + history (requests.md): queued prompts stack above the draft
+-- header. The box is a movable "edit cursor" over a
 -- virtual column — from the bottom up: [box] · queued[last..first] · sent
 -- history[newest..oldest]. <C-Up>/<C-Down> move it:
 --   * onto a QUEUED slot: the box physically moves there (earlier queued above,
@@ -35,6 +35,10 @@ local use_store = require("weave.view.use_store")
 local M = {}
 
 local BOX_KEY = "weave-prompt-box"
+local STATUS_LABEL = {
+  idle = "Waiting", busy = "Busy", thinking = "Thinking",
+  generating = "Generating", awaiting = "Needs approval",
+}
 
 --- `completefunc` for the prompt buffer (slash commands). Neovim's
 --- completefunc must be a `v:lua` string, so it can't close over a store — it
@@ -212,7 +216,6 @@ end
 ---   the prompt's own wiring, so the shell can add panel keymaps to it.
 function M.Prompt(ctx, props)
   local state = use_store(ctx, props.store)
-  -- the active permission preset colours the border + title (ambient cue)
   local preset = use_permissions(ctx, props.store)
   local store = props.store
   local queued = state.queued
@@ -228,8 +231,9 @@ function M.Prompt(ctx, props)
   -- config's prompt_height keeps setting the RESTING size (its content rows
   -- are the floor). State rather than a render-time derivation: compose
   -- typing only touches refs, so this bump is the re-render at a line change.
-  local min_rows = (props.height or 6) - 3
-  local box_h = ctx.use_state(Autosize.height("", min_rows))
+  local focused = ctx.use_state(false)
+  local min_rows = (props.height or 4) - 1
+  local box_h = ctx.use_state(Autosize.content_height("", min_rows))
   local st = ctx.use_ref() -- live values the once-wired keymap handlers read at fire time
 
   local n = nav.get()
@@ -283,7 +287,7 @@ function M.Prompt(ctx, props)
     -- Resize to the seeded text NOW — on_lines will report it through
     -- on_change too, but only on a later tick (recalling a tall queued prompt
     -- shouldn't show one frame of the old height).
-    local h = Autosize.height(text_for(st.target), st.min_rows)
+    local h = Autosize.content_height(text_for(st.target), st.min_rows)
     if st.box_h.get() ~= h then
       st.box_h.set(h)
     end
@@ -390,34 +394,20 @@ function M.Prompt(ctx, props)
       elseif st.target.kind == "compose" then
         st.draft = txt
       end
-      local h = Autosize.height(txt, st.min_rows)
+      local h = Autosize.content_height(txt, st.min_rows)
       if st.box_h.get() ~= h then
         st.box_h.set(h)
       end
     end
   end
 
-  -- ── Assemble the block: waterline, then the queued stack with the box at its
-  -- navigation position ──────────────────────────────────────────────────────
-  local water_status = state.permission and "awaiting" or state.status
-  local children = {
-    {
-      comp = Water.Water,
-      props = {
-        status = water_status,
-        label = water_status ~= "idle" and (water_status .. "…") or nil,
-      },
-    },
-  }
-
+  local children = {}
   local function queued_row(entry)
     return { comp = M.QueuedRow, memo = true, props = { store = store, id = entry.id,
       text = entry.text, mode = entry.mode, summary = Feedback.attached(entry.bundle) } }
   end
 
-  -- Recompute the pending label only when its sources change, not on streamed
-  -- transcript updates. Keeping this bottom edge separate preserves the
-  -- permission-preset title on the top edge and the same native input buffer.
+  -- Feedback changes independently of the activity and queue subscriptions.
   local cached = ctx.use_ref()
   if cached.label == nil or cached.session ~= props.session then
     cached.session, cached.label = props.session, Feedback.pending(props.session)
@@ -433,23 +423,50 @@ function M.Prompt(ctx, props)
   end, { props.session })
   local caption = pending.get()
   if target.kind == "queued" then caption = Feedback.attached(queued[target.qindex].bundle) end
-  local footer = caption ~= "" and {
-    comp = ui.row, key = "prompt-feedback-footer",
-    props = { height = 1, style = {
-      hl = Theme.PROMPT_HL,
-      border = { "rounded", top = false, title = { text = " " .. caption .. " ", pos = "bottom", align = "right", hl = "@comment" } },
-      border_hl = Theme.PROMPT_BORDER_HL.ask,
-    } },
+  local status = state.permission and "awaiting" or state.status
+  local activity = STATUS_LABEL[status] or status
+  local activity_hl = Theme.PROMPT_ACTIVITY_HL
+  if status == "idle" then
+    activity_hl = focused.get() and Theme.PROMPT_WAITING_FOCUSED_HL or Theme.PROMPT_WAITING_HL
+  elseif status == "awaiting" then
+    activity_hl = Theme.PROMPT_APPROVAL_HL
+  end
+  local name = preset.label or preset.name
+  local preset_hl = Theme.PROMPT_PRESET_HL[preset.name] or Theme.PROMPT_PRESET_HL.ask
+  local header = {
+    comp = ui.row, key = "prompt-header", props = { height = 1, gap = 1 },
+    children = {
+      { comp = Water.Water, memo = true, props = { status = status, hl = activity_hl } },
+      { comp = ui.label, props = { grow = 1, fill = function(width)
+        local label = ellipsize(activity, width)
+        local space = width - vim.api.nvim_strwidth(label)
+        local metadata = ellipsize(name, space - 1)
+        local available = space - vim.api.nvim_strwidth(metadata) - 1
+        local summary = ""
+        if caption ~= "" and available >= 4 then
+          summary = " · " .. ellipsize(caption, available - 3)
+        end
+        local gap = space - vim.api.nvim_strwidth(metadata .. summary)
+        return {
+          { label, hl = activity_hl }, string.rep(" ", gap),
+          { metadata, hl = preset_hl }, { summary, hl = "Comment" },
+        }
+      end } },
+    },
   }
-
-  local preset_hl = Theme.PROMPT_BORDER_HL[preset.name]
-  local title_hl = preset_hl ~= Theme.PROMPT_BORDER_HL.ask and preset_hl or Theme.PROMPT_TITLE_HL
+  local function set_focus(on)
+    if st.winid and vim.api.nvim_win_is_valid(st.winid) then
+      Theme.apply_surface(st.winid, on and Theme.PROMPT_FOCUSED_HL or Theme.PROMPT_HL)
+    end
+    focused.set(on)
+  end
   local box = {
     comp = ui.text_input,
     key = BOX_KEY,
     props = {
       value = "",
-      height = box_h.get() - (footer and 1 or 0),
+      height = box_h.get(),
+      theme = false,
       clear_on_submit = false, -- do_submit owns clearing / re-seeding
       on_change = function(txt)
         st.on_change(txt)
@@ -457,27 +474,14 @@ function M.Prompt(ctx, props)
       on_submit = function()
         st.do_submit()
       end,
-      style = {
-        hl = Theme.PROMPT_HL,
-        border = {
-          "rounded",
-          bottom = not footer,
-          title = {
-            -- builtin presets keep their shipped titles/colours; a custom
-            -- preset shows its label over the neutral border
-            text = "Prompt (" .. (Theme.PROMPT_TITLE_EXTRA[preset.name] or preset.label or preset.name) .. ")",
-            hl = title_hl,
-            align = "left",
-          },
-        },
-        border_hl = Theme.PROMPT_BORDER_HL.ask,
-      },
+      style = { hl = Theme.PROMPT_HL },
+      on_focus = function() set_focus(true) end,
+      on_blur = function() set_focus(false) end,
       on_create = function(bufnr)
         st.bufnr = bufnr
         local winid = vim.fn.win_findbuf(bufnr)[1]
-        if winid then
-          Theme.apply_surface(winid, Theme.PROMPT_HL)
-        end
+        st.winid = winid
+        if winid then Theme.apply_surface(winid, Theme.PROMPT_HL) end
         -- prompts are markdown; set it BEFORE the completion wiring so the
         -- ftplugin can't clobber completefunc/iskeyword
         vim.bo[bufnr].filetype = "markdown"
@@ -512,25 +516,13 @@ function M.Prompt(ctx, props)
       { comp = M.AttachmentRow, memo = true, props = { store = store, index = i, name = att.name } }
   end
 
+  local before_box = target.kind == "queued" and target.qindex - 1 or #queued
+  for k = 1, before_box do children[#children + 1] = queued_row(queued[k]) end
+  vim.list_extend(children, attachment_rows)
+  children[#children + 1] = header
+  children[#children + 1] = box
   if target.kind == "queued" then
-    -- editing a queued prompt: earlier queued above the box, later below
-    for k = 1, target.qindex - 1 do
-      children[#children + 1] = queued_row(queued[k])
-    end
-    vim.list_extend(children, attachment_rows)
-    children[#children + 1] = box
-    if footer then children[#children + 1] = footer end
-    for k = target.qindex + 1, #queued do
-      children[#children + 1] = queued_row(queued[k])
-    end
-  else
-    -- compose or recalling sent history: all queued rows above the box
-    for k = 1, #queued do
-      children[#children + 1] = queued_row(queued[k])
-    end
-    vim.list_extend(children, attachment_rows)
-    children[#children + 1] = box
-    if footer then children[#children + 1] = footer end
+    for k = target.qindex + 1, #queued do children[#children + 1] = queued_row(queued[k]) end
   end
 
   return { comp = ui.col, props = {}, children = children }

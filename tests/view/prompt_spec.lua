@@ -1,8 +1,4 @@
--- The prompt (roadmap R5): a text_input wired for chat — <CR> submits (and
--- clears), <C-x> steers (interrupts the turn and sends), empty text is a
--- no-op, the border colour tracks the permission mode, a status line shows
--- turn activity, and the input buffer carries slash-command completion fed
--- from the store's command list.
+-- Prompt editing, queue navigation, and the header above the draft.
 
 local mount = require("fibrous.inline.mount")
 
@@ -35,22 +31,22 @@ local function mount_prompt(store, callbacks)
 end
 
 describe("view.prompt", function()
-  it("puts the eligible feedback count on the lower input border only when enabled", function()
+  it("puts the eligible feedback count beside the preset and activity only when enabled", function()
     local store = SessionStore:new()
     local s = { get_store = function() return store end }
     local comments = require("weave.feedback_store")
     local comment = comments.add({ bufnr = vim.api.nvim_get_current_buf(), range = { lnum = 1 }, body = "note" })
     local handle = mount.floating(prompt.Prompt, { store = store, session = s }, { width = 48, height = 12 })
-    local function footer()
+    local function has_summary()
       for _, line in ipairs(vim.api.nvim_buf_get_lines(handle.bufnr, 0, -1, false)) do
-        if line:find("╰", 1, true) and line:find("1 comment", 1, true) then return true end
+        if line:find("Waiting", 1, true) and line:find("1 comment", 1, true) and not line:find("─", 1, true) then return true end
       end
       return false
     end
-    assert.is_true(footer())
+    assert.is_true(has_summary())
     require("weave.settings").for_session(s):set("flush_with_next_message", false)
-    vim.wait(200, function() return not footer() end)
-    assert.is_false(footer())
+    vim.wait(200, function() return not has_summary() end)
+    assert.is_false(has_summary())
     handle.unmount()
     comments.remove(comment.id)
   end)
@@ -161,30 +157,29 @@ describe("view.prompt", function()
     handle.unmount()
   end)
 
-  it("shows turn activity in the status line", function()
+  it("shows a borderless three-row draft and an independent activity and focus cue", function()
     local store = SessionStore:new()
     local handle = mount_prompt(store)
-
-    local function text()
-      return table.concat(vim.api.nvim_buf_get_lines(handle.bufnr, 0, -1, false), "\n")
+    local win = subwin_of(handle)
+    local function header()
+      return vim.api.nvim_buf_get_lines(handle.bufnr, 0, 1, false)[1]
     end
-    -- the status line is the first row (above the input border)
-    local function status_line()
-      return vim.api.nvim_buf_get_lines(handle.bufnr, 0, 1, false)[1] or ""
+    assert.truthy(header():find("Waiting", 1, true))
+    assert.falsy(table.concat(vim.api.nvim_buf_get_lines(handle.bufnr, 0, -1, false)):find("╭", 1, true))
+    assert.equal(3, vim.api.nvim_win_get_height(win))
+    local dim = highlight_at(handle.bufnr, "Waiting").fg
+    vim.api.nvim_set_current_win(win)
+    local bright = highlight_at(handle.bufnr, "Waiting").fg
+    assert.is_not_nil(bright)
+    assert.is_true(bright ~= dim)
+    assert.truthy(vim.wo[win].winhighlight:find("NormalFloat:WeavePromptFocusedSurface", 1, true))
+    for _, status in ipairs({ "thinking", "generating", "busy" }) do
+      store:set_status(status)
+      assert.truthy(header():find(status:gsub("^%l", string.upper), 1, true))
     end
-    assert.falsy(text():find("generating", 1, true))
-
-    store:set_status("generating")
-    -- the status word is spliced into the CENTRE of the water indicator (which
-    -- replaced the old bouncing wave as the activity indicator)
-    assert.truthy(text():find("generating…", 1, true))
-    assert.is_true(vim.fn.strwidth(vim.trim(status_line())) >= 12)
-
+    vim.api.nvim_set_current_win(handle.winid)
     store:set_status("idle")
-    -- the label goes when idle, but the water line stays (a flat, still-clickable
-    -- rest line — it no longer collapses to blank)
-    assert.falsy(text():find("generating", 1, true))
-    assert.is_true(vim.trim(status_line()) ~= "")
+    assert.equal(dim, highlight_at(handle.bufnr, "Waiting").fg)
     handle.unmount()
   end)
 
@@ -203,14 +198,14 @@ describe("view.prompt", function()
       request = { toolCall = { toolCallId = "t1" }, options = {} },
       respond = function() end,
     })
-    assert.truthy(text():find("awaiting…", 1, true), "no 'awaiting' cue while a permission is pending")
-    assert.falsy(text():find("generating…", 1, true), "should not read as plain generating while blocked on you")
+    assert.truthy(text():find("Needs approval", 1, true), "no 'awaiting' cue while a permission is pending")
+    assert.falsy(text():find("Generating", 1, true), "should not read as plain generating while blocked on you")
 
     -- answering it falls back to the underlying activity (the agent proceeds),
     -- NOT to idle — idle is reserved for a genuinely ended turn
     store:pop_permission()
-    assert.falsy(text():find("awaiting", 1, true))
-    assert.truthy(text():find("generating…", 1, true))
+    assert.falsy(text():find("Needs approval", 1, true))
+    assert.truthy(text():find("Generating", 1, true))
     handle.unmount()
   end)
 
@@ -221,8 +216,7 @@ describe("view.prompt", function()
 
     vim.api.nvim_set_current_win(sub)
     press("idraft in progress<Esc>")
-    -- a turn ends while the user is typing: the status row comes and goes,
-    -- but the input subwin (and its buffer) must stay put
+    -- A turn ending during typing preserves the input window and its buffer.
     store:set_status("generating")
     store:set_status("idle")
     assert.same(
@@ -232,21 +226,18 @@ describe("view.prompt", function()
     handle.unmount()
   end)
 
-  it("the prompt title colour + label track the permission mode", function()
+  it("the preset label and its color track the permission mode", function()
     local store = SessionStore:new()
     local handle = mount_prompt(store)
     Permissions.set_mode("on")
-    local ask = highlight_at(handle.bufnr, "Prompt %(ask%)")
-    local edge = highlight_at(handle.bufnr, "╭.-Prompt ").fg
-    local auto_fg = vim.api.nvim_get_hl(0, { name = Theme.PROMPT_BORDER_HL.auto, link = false }).fg
+    local ask = highlight_at(handle.bufnr, "Ask")
+    local auto_fg = vim.api.nvim_get_hl(0, { name = Theme.PROMPT_PRESET_HL.auto, link = false }).fg
     assert.is_not_nil(ask.fg)
     assert.is_not_nil(auto_fg)
-    assert.is_not_nil(edge)
     assert.is_true(ask.fg ~= auto_fg)
 
     Permissions.set_active("auto")
-    assert.equal(auto_fg, highlight_at(handle.bufnr, "Prompt %(auto").fg)
-    assert.equal(edge, highlight_at(handle.bufnr, "╭.-Prompt ").fg)
+    assert.equal(auto_fg, highlight_at(handle.bufnr, "Auto").fg)
     handle.unmount()
     Permissions._reset()
   end)
@@ -327,7 +318,7 @@ describe("view.prompt queue + history", function()
     assert.truthy(text:find("✕", 1, true), "the remove button")
     local first_row = locate(handle.bufnr, "first queued")
     local second_row = locate(handle.bufnr, "second queued")
-    -- both above the box (the input's border row is below them)
+    assert.is_true(second_row < locate(handle.bufnr, "Waiting"))
     assert.is_true(first_row < second_row, "queued prompts render in order")
     handle.unmount()
   end)

@@ -39,7 +39,9 @@ end
 
 describe("view.panel shell", function()
   it("uses one panel surface behind the transcript and a raised prompt surface", function()
+    local editor = vim.api.nvim_get_current_win()
     local handle = open_panel()
+    vim.api.nvim_set_current_win(editor)
     local host = vim.wo[handle.winid].winhighlight
     local transcript = vim.wo[handle.transcript.winid].winhighlight
     local prompt
@@ -166,13 +168,13 @@ describe("view.panel shell", function()
         callback = function()
           vim.schedule(function()
             local cur_buf = vim.api.nvim_win_get_buf(vim.api.nvim_get_current_win())
-            local focus = vim.api.nvim_get_hl(0, { name = "FibrousBorderFocus", link = false }).fg
-            local edge = highlight_at(handle.bufnr, "╭.-Prompt ").fg
+            local focus = vim.api.nvim_get_hl(0, { name = "WeavePromptWaitingFocused", link = false }).fg
+            local label = highlight_at(handle.bufnr, "Waiting").fg
             local fd = assert(io.open(%q, "w"))
             fd:write(vim.json.encode({
               cur_is_prompt = vim.bo[cur_buf].completefunc
                 == "v:lua.require'weave.view.prompt'.slash_complete",
-              focused_border = focus ~= nil and edge == focus,
+              focused_status = focus ~= nil and label == focus,
             }))
             fd:close()
             vim.cmd("qa!")
@@ -198,7 +200,7 @@ describe("view.panel shell", function()
 
     -- the prompt holds the cursor, and the focus accent it shows is honest
     assert.is_true(result.cur_is_prompt)
-    assert.is_true(result.focused_border)
+    assert.is_true(result.focused_status)
   end)
 
   it("closing the dock pane tears the whole panel down", function()
