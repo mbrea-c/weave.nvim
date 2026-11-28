@@ -834,8 +834,8 @@ end
 --- @private
 function Session:_cancel_turn()
   self._store:drain_permissions()
+  -- The turn remains active until the provider responds to send_prompt.
   self._client:cancel_turn(self._session_id)
-  self._store:set_status("idle")
 end
 
 --- The content blocks one prompt's attachments contribute, per file:

@@ -28,17 +28,14 @@ local Autosize = require("weave.view.autosize")
 local Keys = require("weave.keys")
 local Theme = require("weave.view.theme")
 local Feedback = require("weave.prompt_feedback")
-local Water = require("weave.view.water")
+local PromptActivity = require("weave.view.prompt_activity")
+local Config = require("weave.config")
 local use_permissions = require("weave.view.use_permissions")
 local use_store = require("weave.view.use_store")
 
 local M = {}
 
 local BOX_KEY = "weave-prompt-box"
-local STATUS_LABEL = {
-  idle = "Waiting", busy = "Busy", thinking = "Thinking",
-  generating = "Generating", awaiting = "Needs approval",
-}
 
 --- `completefunc` for the prompt buffer (slash commands). Neovim's
 --- completefunc must be a `v:lua` string, so it can't close over a store — it
@@ -232,7 +229,7 @@ function M.Prompt(ctx, props)
   -- are the floor). State rather than a render-time derivation: compose
   -- typing only touches refs, so this bump is the re-render at a line change.
   local focused = ctx.use_state(false)
-  local min_rows = (props.height or 4) - 1
+  local min_rows = (props.height or Config.view.prompt_height) - 1
   local box_h = ctx.use_state(Autosize.content_height("", min_rows))
   local st = ctx.use_ref() -- live values the once-wired keymap handlers read at fire time
 
@@ -424,31 +421,22 @@ function M.Prompt(ctx, props)
   local caption = pending.get()
   if target.kind == "queued" then caption = Feedback.attached(queued[target.qindex].bundle) end
   local status = state.permission and "awaiting" or state.status
-  local activity = STATUS_LABEL[status] or status
-  local activity_hl = Theme.PROMPT_ACTIVITY_HL
-  if status == "idle" then
-    activity_hl = focused.get() and Theme.PROMPT_WAITING_FOCUSED_HL or Theme.PROMPT_WAITING_HL
-  elseif status == "awaiting" then
-    activity_hl = Theme.PROMPT_APPROVAL_HL
-  end
   local name = preset.label or preset.name
   local preset_hl = Theme.PROMPT_PRESET_HL[preset.name] or Theme.PROMPT_PRESET_HL.ask
   local header = {
     comp = ui.row, key = "prompt-header", props = { height = 1, gap = 1 },
     children = {
-      { comp = Water.Water, memo = true, props = { status = status, hl = activity_hl } },
+      { comp = PromptActivity, memo = true, props = { status = status, focused = focused.get() } },
       { comp = ui.label, props = { grow = 1, fill = function(width)
-        local label = ellipsize(activity, width)
-        local space = width - vim.api.nvim_strwidth(label)
-        local metadata = ellipsize(name, space - 1)
-        local available = space - vim.api.nvim_strwidth(metadata) - 1
+        local metadata = ellipsize(name, width)
+        local available = width - vim.api.nvim_strwidth(metadata)
         local summary = ""
         if caption ~= "" and available >= 4 then
           summary = " · " .. ellipsize(caption, available - 3)
         end
-        local gap = space - vim.api.nvim_strwidth(metadata .. summary)
+        local gap = width - vim.api.nvim_strwidth(metadata .. summary)
         return {
-          { label, hl = activity_hl }, string.rep(" ", gap),
+          string.rep(" ", gap),
           { metadata, hl = preset_hl }, { summary, hl = "Comment" },
         }
       end } },

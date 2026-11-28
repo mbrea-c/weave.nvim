@@ -15,8 +15,9 @@ return function(ctx, store)
     if snap.get() ~= store.state then
       snap.set(store.state)
     end
-    return store:subscribe(function(state)
-      snap.set(state)
+    return store:subscribe(function()
+      -- Another subscriber may commit again before this notification reaches us.
+      snap.set(store.state)
     end)
   end, { store })
   return snap.get()

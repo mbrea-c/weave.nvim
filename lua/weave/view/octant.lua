@@ -5,8 +5,7 @@
 -- codepoints). BRAILLE is the same bit layout in dot cells (U+2800…), a
 -- universal fallback when a terminal font lacks the Unicode-16 octants.
 --
--- Both the busy-water indicator (view/water.lua) and the sidebar's context-usage
--- bar (view/sidebar.lua) render off this one table.
+-- The sidebar uses this table to render its context-usage bar.
 
 local M = {}
 

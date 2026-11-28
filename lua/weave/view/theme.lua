@@ -12,6 +12,8 @@ M.PROMPT_FOCUSED_HL = "WeavePromptFocusedSurface"
 M.PROMPT_WAITING_HL = "WeavePromptWaiting"
 M.PROMPT_WAITING_FOCUSED_HL = "WeavePromptWaitingFocused"
 M.PROMPT_ACTIVITY_HL = "WeavePromptActivity"
+M.PROMPT_SHIMMER = { "WeavePromptShimmer1", "WeavePromptShimmer2", "WeavePromptShimmer3",
+  "WeavePromptShimmer4", "WeavePromptShimmer5" }
 M.PROMPT_APPROVAL_HL = "WeavePromptApproval"
 M.PROMPT_TITLE_HL = "WeavePromptTitle"
 M.DIVIDER_HL = "WeavePanelDivider"
@@ -185,6 +187,14 @@ local function define_panel_highlights()
   vim.api.nvim_set_hl(0, M.PROMPT_ACTIVITY_HL, {
     fg = blend(normal.bg or bg, accent.fg or fg, 0.72), ctermfg = accent.ctermfg, default = true,
   })
+  local activity = global_highlight(M.PROMPT_ACTIVITY_HL)
+  for i, group in ipairs(M.PROMPT_SHIMMER) do
+    vim.api.nvim_set_hl(0, group, {
+      fg = blend(activity.fg or fg, normal.fg or fg, i / #M.PROMPT_SHIMMER),
+      ctermfg = i < 3 and activity.ctermfg or normal.ctermfg,
+      cterm = { bold = i >= 4 }, default = true,
+    })
+  end
   vim.api.nvim_set_hl(0, M.PROMPT_APPROVAL_HL, { link = "DiagnosticWarn", default = true })
   local bubble = global_highlight(M.USER_BUBBLE_HL)
   if bubble.bg or bubble.ctermbg then

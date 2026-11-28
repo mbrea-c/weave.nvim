@@ -1,13 +1,13 @@
 -- Realistic full-panel terminal-draw benchmark. Runs the REAL weave panel
--- (transcript + sidebar + water indicator + prompt) against a scripted async
+-- (transcript + sidebar + prompt header + draft) against a scripted async
 -- agent — the demo's exact shape — in a child nvim TUI, submits prompts on a
 -- schedule, and measures the bytes nvim pushes at a real pty while each turn
 -- streams. This is the true ssh+tmux cost of a live session: streaming
--- transcript commits, the water animation during generation, and every
+-- transcript commits, the status animation during generation, and every
 -- subwindow-float redraw the composed screen triggers.
 --
 -- Where the other benches measure one piece in isolation — bench/term.lua the
--- water widget, transcript_bench.lua the transcript pipeline's CPU ms/op — this
+-- status label, transcript_bench.lua the transcript pipeline's CPU ms/op — this
 -- measures the WHOLE screen under real streaming. That composition is where the
 -- subwindow-redraw churn hid (an animating water sibling was redrawing the
 -- still transcript float every frame); a per-turn byte number here is the guard

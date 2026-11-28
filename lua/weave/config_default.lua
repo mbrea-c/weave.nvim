@@ -90,7 +90,7 @@ local ConfigDefault = {
   view = {
     width = 100,
     sidebar_width = 30,
-    prompt_height = 4,
+    prompt_height = 6, -- status row plus five editable rows
     content_visibility = "button",
   },
 

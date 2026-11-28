@@ -117,7 +117,7 @@ end
 --- 8W steps. The rest is spaces — the row's background tint (UsageSection's
 --- style.hl) shows through as the track, so there is no "empty" glyph. Returned
 --- as a fibrous span list for a `fill = ` label that re-sizes to the section
---- width (no width threading, like the water widget).
+--- width.
 --- @param fraction number 0..1 (used / window)
 --- @param width integer cells
 --- @param fill_hl string highlight for the lit portion
@@ -187,7 +187,7 @@ function M.UsageSection(ctx, props)
     if fraction then
       local fill_hl = bar_hl(pct)
       -- the fill bar, stretched to the section width by `fill` (re-sized on
-      -- resize with no re-render, like the water indicator). Every cell — lit,
+      -- resize with no re-render). Every cell — lit,
       -- partially lit, or track — carries the same background tint from its span,
       -- so a partial octant's unlit sub-cells read as the track, not a hole...
       rows[#rows + 1] = {

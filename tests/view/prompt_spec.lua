@@ -126,20 +126,20 @@ describe("view.prompt", function()
     handle.unmount()
   end)
 
-  it("grows with the typed lines (3..8 content rows) and shrinks back on submit", function()
+  it("grows with the typed lines (5..8 content rows) and shrinks back on submit", function()
     local store = SessionStore:new()
     local handle = mount_prompt(store)
     local sub = subwin_of(handle)
-    -- resting: the 3-row minimum (the subwin float covers the content box)
-    assert.equal(3, vim.api.nvim_win_get_height(sub))
+    -- resting: the 5-row default (the subwin float covers the content box)
+    assert.equal(5, vim.api.nvim_win_get_height(sub))
 
     vim.api.nvim_set_current_win(sub)
-    press("ione<CR>two<CR>three<CR>four<Esc>")
+    press("ione<CR>two<CR>three<CR>four<CR>five<CR>six<Esc>")
     -- on_change lands on a scheduled tick, so wait for the resize
     vim.wait(2000, function()
-      return vim.api.nvim_win_get_height(sub) == 4
+      return vim.api.nvim_win_get_height(sub) == 6
     end, 10)
-    assert.equal(4, vim.api.nvim_win_get_height(sub))
+    assert.equal(6, vim.api.nvim_win_get_height(sub))
 
     -- past the cap the box stops at 8 rows and scrolls inside
     press("Go" .. ("more<CR>"):rep(7) .. "last<Esc>")
@@ -151,13 +151,13 @@ describe("view.prompt", function()
     -- submitting clears the box, which drops it back to the minimum
     press("<CR>")
     vim.wait(2000, function()
-      return vim.api.nvim_win_get_height(sub) == 3
+      return vim.api.nvim_win_get_height(sub) == 5
     end, 10)
-    assert.equal(3, vim.api.nvim_win_get_height(sub))
+    assert.equal(5, vim.api.nvim_win_get_height(sub))
     handle.unmount()
   end)
 
-  it("shows a borderless three-row draft and an independent activity and focus cue", function()
+  it("shows a borderless five-row draft and an independent activity and focus cue", function()
     local store = SessionStore:new()
     local handle = mount_prompt(store)
     local win = subwin_of(handle)
@@ -166,7 +166,7 @@ describe("view.prompt", function()
     end
     assert.truthy(header():find("Waiting", 1, true))
     assert.falsy(table.concat(vim.api.nvim_buf_get_lines(handle.bufnr, 0, -1, false)):find("╭", 1, true))
-    assert.equal(3, vim.api.nvim_win_get_height(win))
+    assert.equal(5, vim.api.nvim_win_get_height(win))
     local dim = highlight_at(handle.bufnr, "Waiting").fg
     vim.api.nvim_set_current_win(win)
     local bright = highlight_at(handle.bufnr, "Waiting").fg
@@ -180,6 +180,23 @@ describe("view.prompt", function()
     vim.api.nvim_set_current_win(handle.winid)
     store:set_status("idle")
     assert.equal(dim, highlight_at(handle.bufnr, "Waiting").fg)
+    handle.unmount()
+  end)
+
+  it("keeps the latest activity when a subscriber starts work during an idle notification", function()
+    local store = SessionStore:new()
+    local start = false
+    store:subscribe(function()
+      if start then
+        start = false
+        store:set_status("thinking")
+      end
+    end)
+    local handle = mount_prompt(store)
+    start = true
+    store:set_meta({ model = "ready" })
+    local header = vim.api.nvim_buf_get_lines(handle.bufnr, 0, 1, false)[1]
+    assert.truthy(header:find("Thinking", 1, true))
     handle.unmount()
   end)
 

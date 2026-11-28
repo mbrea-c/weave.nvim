@@ -361,6 +361,7 @@ describe("session turns", function()
 
     session:cancel()
     assert.equal(1, client.calls.cancel_turns)
+    assert.equal("thinking", store.state.status) -- the provider still owns this turn
     -- the queue survives (requests.md: <C-c> cancels the turn, keeps the queue)…
     assert.same({ "queued" }, store:queued_texts())
     -- …but pending permissions are still answered cancelled (ACP requirement)

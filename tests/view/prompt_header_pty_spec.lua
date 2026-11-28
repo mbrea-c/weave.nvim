@@ -1,7 +1,7 @@
 local termdraw = require("fibrous.bench.termdraw")
 
 describe("the draft header in a real terminal", function()
-  it("keeps the status still while the ripple moves, and shows who has focus", function()
+  it("shimmers the live turn label and settles when the provider finishes", function()
     local fibrous = vim.fn.fnamemodify(debug.getinfo(termdraw.drive, "S").source:sub(2), ":p:h:h:h:h")
     local path = vim.fn.tempname()
     termdraw.drive({
@@ -9,9 +9,15 @@ describe("the draft header in a real terminal", function()
       init = ([[
         vim.o.termguicolors = true
         require("weave").setup({})
-        local store = require("weave.session_store"):new()
+        local client = { state = "connected" }
+        function client:create_session(handlers, cb) self.handlers = handlers; cb({ sessionId = "test" }) end
+        function client:send_prompt(_, _, cb) self.finish = cb end
+        local session = require("weave.session"):new({ get_instance = function(_, cb) cb(client); return client end })
+        session:start()
+        assert(vim.wait(1000, function() return session:is_ready() end))
+        local store = session:get_store()
         local panel = require("weave.view.panel").open({
-          store = store, prefs = require("weave.view.prefs"):new(), width = 77, sidebar_width = 18,
+          store = store, session = session, on_submit = function(text) session:submit(text) end, prefs = require("weave.view.prefs"):new(), width = 77, sidebar_width = 18,
         })
         panel.focus_prompt()
         local input = vim.api.nvim_get_current_win()
@@ -28,9 +34,11 @@ describe("the draft header in a real terminal", function()
                 for col = start, start + count - 1 do chars[#chars + 1] = vim.fn.screenstring(y, col) end
                 return table.concat(chars)
               end
+              local colors = {}
+              for col = x, x + #label - 1 do colors[#colors + 1] = vim.fn.screenattr(y, col) end
               local sample = {
-                label = cells(x, #label), ripple = cells(x - 6, 5), pos = { y, x },
-                label_hl = vim.fn.screenattr(y, x), ripple_hl = vim.fn.screenattr(y, x - 4),
+                label = cells(x, #label), colors = colors, pos = { y, x },
+                label_hl = vim.fn.screenattr(y, x),
                 draft_hl = vim.fn.screenattr(y + 2, x),
               }
               vim.fn.writefile({ vim.json.encode(sample) }, %q, "a")
@@ -40,36 +48,40 @@ describe("the draft header in a real terminal", function()
         end
         _G.capture = capture
         _G.blur = function() vim.api.nvim_set_current_win(panel.transcript.winid) end
-        _G.generate = function() store:set_status("generating") end
-        _G.focus = panel.focus_prompt
+        _G.submit = function()
+          panel.focus_prompt()
+          vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<C-s>", true, false, true), "xt", false)
+        end
+        _G.generate = function()
+          client.handlers.on_session_update({ sessionUpdate = "agent_message_chunk", content = { type = "text", text = "reply" } })
+        end
+        _G.finish = function() store:pop_permission(); client.finish({}) end
         _G.approval = function()
           store:enqueue_permission({ request = { toolCall = { toolCallId = "a" }, options = {} }, respond = function() end })
         end
       ]]):format(path),
       steps = {
         { lua = "capture('Waiting'); blur()", wait_ms = 140 },
-        { lua = "capture('Waiting'); generate()", wait_ms = 140 },
-        { lua = "capture('Generating'); focus()", wait_ms = 250 },
+        { lua = "capture('Waiting'); submit()", wait_ms = 140 },
+        { lua = "capture('Thinking'); generate()", wait_ms = 160 },
+        { lua = "capture('Generating')", wait_ms = 320 },
         { lua = "capture('Generating'); approval()", wait_ms = 140 },
         { lua = "capture('Needs approval')", wait_ms = 250 },
-        { lua = "capture('Needs approval')", wait_ms = 120 },
+        { lua = "capture('Needs approval'); finish()", wait_ms = 150 },
+        { lua = "capture('Waiting')", wait_ms = 100 },
       },
     })
     local samples = vim.tbl_map(vim.json.decode, vim.fn.readfile(path))
     vim.fn.delete(path)
-    assert.equal(6, #samples)
-    for i, label in ipairs({ "Waiting", "Waiting", "Generating", "Generating", "Needs approval", "Needs approval" }) do
+    assert.equal(8, #samples)
+    for i, label in ipairs({ "Waiting", "Waiting", "Thinking", "Generating", "Generating", "Needs approval", "Needs approval", "Waiting" }) do
       assert.equal(label, samples[i].label)
       assert.same(samples[1].pos, samples[i].pos)
-      assert.equal(samples[i].label_hl, samples[i].ripple_hl)
     end
     assert.is_true(samples[1].label_hl ~= samples[2].label_hl)
     assert.is_true(samples[1].draft_hl ~= samples[2].draft_hl)
-    assert.equal(samples[1].ripple, samples[2].ripple)
-    assert.equal(samples[3].label_hl, samples[4].label_hl)
-    assert.equal(samples[2].draft_hl, samples[3].draft_hl)
-    assert.equal(samples[1].draft_hl, samples[4].draft_hl)
-    assert.is_true(samples[3].ripple ~= samples[4].ripple)
-    assert.same(samples[5], samples[6])
+    assert.is_false(vim.deep_equal(samples[4].colors, samples[5].colors))
+    assert.same(samples[6], samples[7])
+    assert.same(samples[1], samples[8])
   end)
 end)

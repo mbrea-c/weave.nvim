@@ -1,7 +1,6 @@
 -- The shared block-octant glyph table (weave.view.octant): a cell is a 2-column
 -- x 4-row sub-canvas (8 sub-cells, 256 patterns). Bit layout: LEFT column = bits
--- 1,2,4,8 for rows TOP->bottom; RIGHT column = those << 4. The water indicator
--- and the sidebar's context bar both draw off this one verified table.
+-- 1,2,4,8 for rows TOP->bottom; RIGHT column = those << 4.
 
 local octant = require("weave.view.octant")
 

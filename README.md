@@ -142,8 +142,8 @@ The panel is **one docked pane** with three regions:
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
   left and the permission preset and pending feedback on the right. `Waiting`
-  and its ripple brighten when the draft has focus. The ripple animates during
-  `Thinking` and `Generating`, then holds still for `Needs approval`.
+  brightens when the draft has focus. A soft highlight sweeps across the status
+  word while the agent works. `Needs approval` stays still until you respond.
 
 Closing the pane (`:q` / `<C-w>q`) closes the panel but **leaves the session
 running** — reopen with `:Weave`.
@@ -171,8 +171,9 @@ This layout requires fibrous's inline `overflow = "hidden"` support.
 A colorscheme can set `WeavePanelSurface` for the dock and transcript and
 `WeavePanelDivider` for the sidebar divider. The draft uses `WeavePromptSurface`
 when focus is elsewhere and `WeavePromptFocusedSurface` while editing. The
-status text and ripple use `WeavePromptWaiting`, `WeavePromptWaitingFocused`,
-`WeavePromptActivity`, or `WeavePromptApproval`.
+status text uses `WeavePromptWaiting`, `WeavePromptWaitingFocused`,
+`WeavePromptActivity`, or `WeavePromptApproval`. The moving highlight uses
+`WeavePromptShimmer1` through `WeavePromptShimmer5`, from dimmest to brightest.
 
 Set `WeaveUserBubble` to color user messages and the pinned prompt strip, and
 `WeaveUserMarker` for their leading markers. User-message borders follow the
@@ -968,7 +969,7 @@ overrides it for that panel.
 | `content_visibility` | `string` | `"button"` | `"auto"` opts into viewport rendering; offscreen native buffer rows are blank |
 | `width` | `integer` | `100` | Total docked panel width (columns) |
 | `sidebar_width` | `integer` | `30` | Sidebar column width (clamped to at most half the panel) |
-| `prompt_height` | `integer` | `4` | Resting prompt height including the status row. The draft grows with its content, up to 8 text rows. |
+| `prompt_height` | `integer` | `6` | Resting height including the status row and five editable rows. The draft grows with its content, up to 8 text rows by default. |
 
 `edits` configures how edit batches reach the agent (whether they do at all is
 the `track_edits`/`auto_send_edits` runtime [settings](#settings)):
