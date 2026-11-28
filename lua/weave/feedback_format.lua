@@ -48,6 +48,7 @@ end
 --- @param e weave.feedback.Entry
 --- @return string
 local function location(e)
+  if e.review_label then return e.review_label end
   if e.transcript_label then return e.transcript_label end
   if e.end_lnum and e.end_lnum > e.lnum then
     return ("%s:%d-%d"):format(e.path, e.lnum, e.end_lnum)
@@ -118,6 +119,10 @@ end
 --- @param comment weave.feedback.Comment
 --- @return weave.feedback.Entry
 function M.entry(comment)
+  if comment.review then
+    return { review_label = comment.review.location, quote = comment.quote, body = comment.body,
+      filetype = "diff", orphaned = Store.resolve(comment).orphaned }
+  end
   local at = Store.resolve(comment)
   if comment.target then
     local labels = {}

@@ -48,18 +48,18 @@ describe("session tree terminal rendering", function()
               vim.api.nvim_exec_autocmds("CursorMoved", { buffer = popup.bufnr })
               vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "xt", false)
             end
-            vim.defer_fn(function()
-              vim.cmd("redraw")
-              local footer, shown = "", {}
-              for row = 1, vim.o.lines do
-                local line = screen_line(row)
-                if line:find("a  New", 1, true) then footer = line end
-                shown[#shown + 1] = line
-              end
-              result[i] = { footer = footer, screen = table.concat(shown, "\n"),
-                tree = table.concat(vim.api.nvim_buf_get_lines(popup.bufnr, 0, -1, false), "\n") }
-              vim.fn.writefile({ vim.json.encode(result) }, %q)
-            end, 60)
+            -- Finish this frame before accepting another motion from the PTY.
+            vim.wait(60)
+            vim.cmd("redraw")
+            local footer, shown = "", {}
+            for row = 1, vim.o.lines do
+              local line = screen_line(row)
+              if line:find("a  New", 1, true) then footer = line end
+              shown[#shown + 1] = line
+            end
+            result[i] = { footer = footer, screen = table.concat(shown, "\n"),
+              tree = table.concat(vim.api.nvim_buf_get_lines(popup.bufnr, 0, -1, false), "\n") }
+            vim.fn.writefile({ vim.json.encode(result) }, %q)
           end
         ]]):format(path),
       })

@@ -213,6 +213,7 @@ function M.goto_comment(id)
   if not comment then
     return false
   end
+  if comment.review then return require("weave.view.review").goto_comment(comment) end
   if comment.target then return require("weave.transcript_feedback").goto_comment(comment) end
   local at = Store.resolve(comment)
   local win = M._target_win(comment.bufnr)
@@ -255,7 +256,7 @@ function M.send(opts)
   local sink = opts.sink or Sinks.default().name
   local owner
   for _, comment in ipairs(item.comments) do
-    if comment.target then
+    if comment._owner then
       if comment._owner:transcript() ~= comment._history then
         return nil, "transcript conversation is no longer available; comments were retained"
       end

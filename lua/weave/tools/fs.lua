@@ -186,6 +186,8 @@ local function land(target, lines, disk_content)
   -- two are indistinguishable. Anything the user had pending is recorded as
   -- theirs, and only then does the write become the new baseline.
   Log.close_burst()
+  local observer = package.loaded["weave.review.observe"]
+  if observer then observer.flush() end
   return Log.suppress(function()
     if target.bufnr then
       splice_buffer(target.bufnr, lines)

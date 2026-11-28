@@ -103,7 +103,7 @@ function M.item_for(session)
   local store = session and session.get_store and session:get_store()
   local comments = {}
   for _, comment in ipairs(M.comments()) do
-    if not M.reserved(comment) and (not comment.target or (comment._owner == store and comment._history == store:transcript())) then
+    if not M.reserved(comment) and (not comment._owner or (comment._owner == store and comment._history == store:transcript())) then
       comments[#comments + 1] = comment
     end
   end
@@ -179,7 +179,12 @@ function M.add(opts)
     return nil, "a comment needs a line range"
   end
   range.end_lnum = range.end_lnum or range.lnum
-  local capture, capture_err = require("weave.transcript_feedback").capture(bufnr, range)
+  local capture, capture_err
+  if vim.b[bufnr].weave_diff_review then
+    capture, capture_err = require("weave.view.review").capture(bufnr, range)
+  else
+    capture, capture_err = require("weave.transcript_feedback").capture(bufnr, range)
+  end
   if capture_err then return nil, capture_err end
 
   install_autocmd()
@@ -193,7 +198,9 @@ function M.add(opts)
     id = next_comment_id,
     source = opts.source or "weave",
     bufnr = bufnr,
-    path = vim.api.nvim_buf_get_name(bufnr),
+    path = capture and capture.review and vim.fs.joinpath(capture.review.state.root, capture.review.path)
+      or vim.api.nvim_buf_get_name(bufnr),
+    review = capture and capture.review,
     anchor = not capture and Anchors.set(bufnr, range) or nil,
     quote = capture and capture.quote or Anchors.quote(bufnr, range),
     target = capture and capture.target, _owner = capture and capture.owner, _history = capture and capture.history,
@@ -207,7 +214,7 @@ function M.add(opts)
   }
   next_comment_id = next_comment_id + 1
   draft.comments[#draft.comments + 1] = comment
-  if capture then require("weave.transcript_feedback").install(M.comments) end
+  if comment.target then require("weave.transcript_feedback").install(M.comments) end
   notify()
   return comment
 end
@@ -263,6 +270,13 @@ end
 --- @param comment weave.feedback.Comment
 --- @return { lnum: integer, end_lnum: integer, col: integer|nil, end_col: integer|nil, orphaned: boolean }
 function M.resolve(comment)
+  if comment.review then
+    local _, first, last = require("weave.view.review").locate(comment)
+    local d = comment.review
+    local latest = d.state.latest and d.state.latest.files[d.path]
+    local stale = d.state.closed or not latest or latest.before ~= d.before or latest.after ~= d.after
+    return { lnum = first or comment.lnum, end_lnum = last or comment.end_lnum, orphaned = stale }
+  end
   if comment.target then return require("weave.transcript_feedback").resolve(comment) end
   local live = comment.bufnr and comment.anchor and Anchors.range(comment.bufnr, comment.anchor) or nil
   if live then
@@ -285,7 +299,10 @@ end
 --- @return weave.feedback.Comment|nil
 function M.at_cursor(bufnr, lnum)
   for _, comment in ipairs(M.comments()) do
-    if comment.target then
+    if comment.review then
+      local pane, first, last = require("weave.view.review").locate(comment)
+      if pane and pane.bufnr == bufnr and lnum >= first and lnum <= last then return comment end
+    elseif comment.target then
       for _, loc in ipairs(M.resolve(comment).locations) do
         if loc.bufnr == bufnr and loc.row + 1 == lnum then return comment end
       end
@@ -317,7 +334,7 @@ function M.reattach(bufnr)
   end
   local changed = false
   for _, c in ipairs(M.comments()) do
-    if not c.target and c.path == path and not (c.anchor and Anchors.range(bufnr, c.anchor)) then
+    if not c.target and not c.review and c.path == path and not (c.anchor and Anchors.range(bufnr, c.anchor)) then
       local at = Anchors.find(bufnr, c.quote)
       if at then
         c.bufnr = bufnr

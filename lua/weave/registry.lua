@@ -98,6 +98,7 @@ function M.add(opts)
     for _, child in ipairs(M.children(entry.key)) do M.close(child.key) end
   end
   require("weave.edit_sync").watch(entry.session)
+  require("weave.review").watch(entry)
   require("weave.briefs").watch(entry.session)
   notify()
   local ok, err = pcall(entry.session.start, entry.session, opts.restore and { restore = opts.restore } or nil)
@@ -136,6 +137,7 @@ function M.close(key)
   end
   for tab, selected in pairs(selections) do if selected == key then selections[tab] = nil end end
   if entry._unsubscribe then entry._unsubscribe() end
+  require("weave.review").forget(entry)
   entry.session._on_registry_reset = nil
   entry.session:cancel()
   entry.session:stop()

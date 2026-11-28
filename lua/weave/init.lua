@@ -240,6 +240,10 @@ function M.setup(opts)
     local sub, rest = cmd.args:match("^(%S*)%s*(.*)$")
     if sub == "sessions" then
       M.sessions()
+    elseif sub == "review" then
+      M.review()
+    elseif sub == "checkpoint" then
+      M.checkpoint()
     elseif sub == "attach" then
       M.attach(rest ~= "" and rest or nil)
     elseif sub == "flush" then
@@ -248,7 +252,7 @@ function M.setup(opts)
       M.toggle()
     end
   end, {
-    desc = "Toggle the weave panel (:Weave sessions | :Weave attach <file> | :Weave flush)",
+    desc = "Open Weave or run a session, review, checkpoint, attach or flush action",
     nargs = "*",
     complete = function(arg_lead, line)
       -- after `attach`, complete FILES; the subcommands otherwise
@@ -257,9 +261,32 @@ function M.setup(opts)
       end
       return vim.tbl_filter(function(name)
         return vim.startswith(name, arg_lead)
-      end, { "sessions", "attach", "flush" })
+      end, { "sessions", "attach", "flush", "review", "checkpoint" })
     end,
   })
+end
+
+--- Open this conversation's workspace review in its own tab.
+function M.review()
+  local ok, result = pcall(function()
+    local view = require("weave.view.review")
+    return view.current() or view.open(require("weave.review").for_session(Registry.selected()))
+  end)
+  if ok then return result end
+  vim.notify("weave: " .. tostring(result), vim.log.levels.ERROR)
+end
+
+--- Start a new workspace comparison at the current file and buffer contents.
+function M.checkpoint()
+  local review = require("weave.review")
+  local ok, err = pcall(function()
+    local current = require("weave.view.review").current()
+    local state = current and current.state or review.for_session(Registry.selected())
+    review.checkpoint(state)
+    if state.view then state.view.refresh() end
+  end)
+  if not ok then vim.notify("weave: " .. tostring(err), vim.log.levels.ERROR); return end
+  vim.notify("weave: workspace checkpoint captured")
 end
 
 --- The session selected in the current tab (nil when none is).

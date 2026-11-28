@@ -49,7 +49,9 @@ function M.comment_label(comment)
   local name = comment.path ~= "" and vim.fn.fnamemodify(comment.path, ":t") or "[scratch]"
   local where = at.end_lnum > at.lnum and ("%s:%d-%d"):format(name, at.lnum, at.end_lnum)
     or ("%s:%d"):format(name, at.lnum)
-  if comment.target then
+  if comment.review then
+    where = comment.review.location
+  elseif comment.target then
     where = require("weave.transcript_feedback").label(comment) .. " [" .. at.state .. "]"
   end
   local body = (comment.body or ""):gsub("%s+", " ")
@@ -362,6 +364,7 @@ function M.Editor(ctx, props)
     head = head .. "-" .. at.end_lnum
   end
   if comment.target then head = require("weave.transcript_feedback").label(comment) end
+  if comment.review then head = comment.review.location end
 
   local rows = {
     { comp = ui.label, props = { text = head, style = { text_hl = "Title" } } },
@@ -404,7 +407,7 @@ function M.Editor(ctx, props)
         code = table.concat(quote, "\n"),
         ref = not comment.target and comment.path ~= "" and { path = comment.path } or nil,
         header = false,
-        line_numbers = not comment.target,
+        line_numbers = not comment.target and not comment.review,
         start_line = not comment.target and at.lnum or nil,
         max_lines = M.QUOTE_PREVIEW_LINES,
         style = { padding = { left = 2 } },

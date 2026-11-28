@@ -528,6 +528,37 @@ type; `<C-n>`/`<C-p>` move the selection, `<CR>`/`<C-y>` apply it. Opened
 from the modal for a session that is not the tab's current one, an **Open in
 panel** button makes it the tab's selection. `q` closes.
 
+### Workspace diff review
+
+Run `:Weave review` to open a dedicated Neovim tab with two Fibrous panes.
+Select a changed file on the left with Return to focus its unified diff. Use
+`<C-w>h` to return to the file list, `r` to refresh, and `q` to close.
+The displayed revision stays fixed while you read. Widget mode navigates files
+and hunk headers. Use Visual mode or toggle widget mode off for individual lines.
+
+A managed conversation starts with a workspace checkpoint. `:Weave checkpoint`
+sets a new baseline. Without a selected conversation the first checkpoint or
+review starts a comparison for the current directory. Checkpoints live in the
+editor and include unsaved text. They use ripgrep's ignore rules, skip binary
+files and files over 1 MiB, and have a 32 MiB text budget. To take checkpoints
+on first use, set `review.capture_on_start = false` in setup.
+
+Select **Include Git changes** to add tracked changes from repositories under
+the workspace, including nested worktrees. Each repository starts from its
+branch's upstream or an identifiable parent branch. Select its base in the
+file pane to enter a branch, tag, commit, or `:checkpoint`. Ambiguous bases
+use the workspace checkpoint until you choose. The toggle starts off unless
+you set `review.include_git = true` in setup.
+
+Each changed line shows its observed contributor. A Weave write appears as
+`agent`, an editor edit as `you`, and a change first seen on refresh as
+`unknown`. Pre-checkpoint changes from the Git comparison appear as `Git only`.
+Press `c` on a header to comment on the whole hunk, or on a line or Visual
+selection for a smaller range. Your existing feedback mappings work here too.
+The draft keeps the file, both line ranges and the quoted diff, including
+deletions. Send it through the usual feedback flow or with `:Weave flush`
+for the selected conversation.
+
 ### Inline code feedback
 
 Review code where it lives. Comment a line (or a visual selection) directly in
@@ -2140,6 +2171,8 @@ mode](#tutor-mode) for the whole picture.
 | --- | --- |
 | `:Weave` | Toggle the panel |
 | `:Weave sessions` | Open the session modal |
+| `:Weave review` | Open or revisit the workspace diff tab |
+| `:Weave checkpoint` | Compare subsequent changes against the current workspace |
 | `:Weave attach <file>` | Attach a file to the next prompt |
 | `:Weave flush` | Send pending edits and comments now, as one turn |
 

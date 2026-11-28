@@ -97,6 +97,10 @@ function M.record(ctx, old, new, target)
     store._file_changes = store._file_changes or {}
     records = store._file_changes
   end
+  local review = package.loaded["weave.review"]
+  if review and target.path and old then
+    review.agent_edit(target.path, old, new)
+  end
   local epoch = require("weave.tool_output").epoch
   local id = epoch .. "-" .. next_id
   records[id] = { old = old and vim.list_slice(old), new = vim.list_slice(new),

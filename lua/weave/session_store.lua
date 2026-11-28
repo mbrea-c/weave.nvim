@@ -812,6 +812,8 @@ end
 function SessionStore:reset()
   self:clear_queue()
   self._transcript = History.new()
+  local review = package.loaded["weave.review"]
+  if review then review.reset(self) end
   self._file_changes = nil
   self._plan_source = nil -- forget which source owned the plan
   self._kiro_tasks = nil -- forget remembered Kiro task-list state
