@@ -40,6 +40,7 @@ local function default_ref(dir)
 end
 
 function M.discover(root)
+  if vim.fn.executable("git") == 0 then return {} end
   local dirs = {}
   local enclosing = git(root, "rev-parse", "--show-toplevel")
   if enclosing then dirs[root] = true end

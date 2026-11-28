@@ -543,12 +543,12 @@ editor and include unsaved text. They use ripgrep's ignore rules, skip binary
 files and files over 1 MiB, and have a 32 MiB text budget. To take checkpoints
 on first use, set `review.capture_on_start = false` in setup.
 
-Select **Include Git changes** to add tracked changes from repositories under
-the workspace, including nested worktrees. Each repository starts from its
-branch's upstream or an identifiable parent branch. Select its base in the
-file pane to enter a branch, tag, commit, or `:checkpoint`. Ambiguous bases
-use the workspace checkpoint until you choose. The toggle starts off unless
-you set `review.include_git = true` in setup.
+**Include Git changes** starts checked. The review includes tracked changes from
+repositories under the workspace, including nested worktrees. Each repository
+starts from its branch's upstream or an identifiable parent branch. Select its
+base in the file pane to enter a branch, tag, commit, or `:checkpoint`. Ambiguous
+bases use the workspace checkpoint until you choose. To start new reviews with
+the checkbox off, set `review.include_git = false` in setup.
 
 Each changed line shows its observed contributor. A Weave write appears as
 `agent`, an editor edit as `you`, and a change first seen on refresh as

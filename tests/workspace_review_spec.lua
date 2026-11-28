@@ -78,8 +78,6 @@ describe("workspace diff review", function()
       write(dir .. "/file", { "before session" })
     end
     local s = Review.new(root)
-    assert.equal(0, #Review.refresh(s).paths)
-    s.include_git = true
     local result = Review.refresh(s)
     assert.same({ "a/file", "a/nested/file", "b/file" }, result.paths)
     assert.equal("a/nested\n", result.files["a/nested/file"].before)
@@ -87,6 +85,29 @@ describe("workspace diff review", function()
     assert.equal("Git only", rows[#rows].actor)
     s.include_git = false
     assert.equal(0, #Review.refresh(s).paths)
+  end)
+
+  it("renders the Git checkbox before its label and toggles it with Return", function()
+    local state = require("weave.review").new(root)
+    local view = require("weave.view.review").open(state)
+    local row = vim.fn.search("Include Git changes", "w")
+    local checked = vim.trim(vim.api.nvim_get_current_line())
+    vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+    local unchecked = vim.trim(vim.api.nvim_get_current_line())
+    view.close()
+    assert.is_true(row > 0)
+    assert.equal("[x] Include Git changes", checked)
+    assert.equal("[ ] Include Git changes", unchecked)
+    assert.is_false(state.include_git)
+  end)
+
+  it("finds no Git bases when Git is unavailable", function()
+    local path = vim.env.PATH
+    vim.env.PATH = root
+    local ok, repos = pcall(require("weave.review.git").discover, root)
+    vim.env.PATH = path
+    assert.is_true(ok)
+    assert.same({}, repos)
   end)
 
   it("attributes a Weave edit to a file without a final newline", function()

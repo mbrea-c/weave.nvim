@@ -76,7 +76,7 @@
 --- @field tool_renderers weave.view.ToolRenderer[] Per-tool-call rendering overrides (see weave.view.tool_call)
 local ConfigDefault = {
   debug = false,
-  review = { include_git = false, capture_on_start = true },
+  review = { include_git = true, capture_on_start = true },
 
   provider = "claude-agent-acp",
 

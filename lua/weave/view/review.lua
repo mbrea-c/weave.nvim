@@ -48,7 +48,9 @@ local function sidebar(_, props)
   local children = {
     label("Workspace review", "Title"),
     label("Refresh", "Special", v.refresh),
-    label("Include Git changes " .. (v.state.include_git and "[x]" or "[ ]"), "Special", v.toggle_git),
+    { comp = ui.checkbox, props = {
+      label = "Include Git changes", checked = v.state.include_git, on_toggle = v.toggle_git,
+    } },
   }
   local groups, repos = file_groups(v), {}
   for _, repo in ipairs(v.result.repos) do
