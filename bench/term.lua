@@ -17,7 +17,7 @@ local result = require("fibrous.bench.termdraw").drive({
       local status = ctx.use_state("idle")
       _G.set_status = status.set
       return { comp = PromptActivity, props = { status = status.get() } }
-    end, {}, { width = 14, height = 1 })
+    end, {}, { width = 16, height = 1 })
   ]],
   steps = {
     { label = "Waiting", wait_ms = 1000 },

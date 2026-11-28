@@ -141,9 +141,11 @@ The panel is **one docked pane** with three regions:
   the task list, running terminal tasks, MCP servers, your pending
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
-  left and the permission preset and pending feedback on the right. `Waiting`
-  brightens when the draft has focus. A soft highlight sweeps across the status
-  word while the agent works. `Needs approval` stays still until you respond.
+  left and the permission preset and pending feedback on the right. A one-cell
+  star pulses beside the shimmering activity word. By default, `Busy` is blue,
+  `Thinking` violet, and `Generating` teal. The star rests at `✧ Waiting` and
+  turns green when the draft has focus. A steady amber `! Needs approval`
+  marks a pending request.
 
 Closing the pane (`:q` / `<C-w>q`) closes the panel but **leaves the session
 running** — reopen with `:Weave`.
@@ -171,9 +173,12 @@ This layout requires fibrous's inline `overflow = "hidden"` support.
 A colorscheme can set `WeavePanelSurface` for the dock and transcript and
 `WeavePanelDivider` for the sidebar divider. The draft uses `WeavePromptSurface`
 when focus is elsewhere and `WeavePromptFocusedSurface` while editing. The
-status text uses `WeavePromptWaiting`, `WeavePromptWaitingFocused`,
-`WeavePromptActivity`, or `WeavePromptApproval`. The moving highlight uses
-`WeavePromptShimmer1` through `WeavePromptShimmer5`, from dimmest to brightest.
+glyph and status word share a highlight. Set `WeavePromptWaiting` and
+`WeavePromptWaitingFocused` for idle, `WeavePromptBusy` for startup,
+`WeavePromptThinking` for reasoning, `WeavePromptActivity` for generation,
+and `WeavePromptApproval` for a pending request. The shimmer shades run from
+1 to 5 under `WeavePromptBusyShimmer`, `WeavePromptThinkingShimmer`, and
+`WeavePromptShimmer` respectively for the three active states.
 
 Set `WeaveUserBubble` to color user messages and the pinned prompt strip, and
 `WeaveUserMarker` for their leading markers. User-message borders follow the

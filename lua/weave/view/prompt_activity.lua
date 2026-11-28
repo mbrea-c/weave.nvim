@@ -1,5 +1,4 @@
--- A soft highlight travels across the active status word. Idle and approval
--- use a single static highlight and allocate no timer.
+-- The star and text shimmer share a clock while the agent is working.
 local ui = require("fibrous.inline.components")
 local Theme = require("weave.view.theme")
 
@@ -8,10 +7,13 @@ local labels = {
   generating = "Generating", awaiting = "Needs approval",
 }
 
+local star = { "✧", "✦", "✶", "✹", "✶", "✦" }
+
 local function PromptActivity(ctx, props)
   local status = props.status
   local label = labels[status]
-  local active = status == "thinking" or status == "generating" or status == "busy"
+  local palette = Theme.PROMPT_ACTIVE[status]
+  local active = palette ~= nil
   local frame = ctx.use_state(0)
   ctx.use_effect(function()
     if not active then return end
@@ -28,22 +30,29 @@ local function PromptActivity(ctx, props)
     end
   end, { active })
 
-  local text = label
   local hl = props.focused and Theme.PROMPT_WAITING_FOCUSED_HL or Theme.PROMPT_WAITING_HL
-  if active then
-    hl = Theme.PROMPT_ACTIVITY_HL
-    local center = (frame.get() * 0.5) % (#label + 4) - 1
-    text = {}
-    for i = 1, #label do
-      local distance = math.abs(i - center)
-      local strength = math.max(0, 1 - distance / 2.5)
-      local level = math.floor(strength * #Theme.PROMPT_SHIMMER + 0.5)
-      text[i] = { label:sub(i, i), hl = Theme.PROMPT_SHIMMER[level] or hl }
-    end
+  local glyph = "✧"
+  local tick = frame.get()
+  if palette then
+    hl = palette.hl
+    glyph = star[1 + math.floor(tick / 2) % #star]
   elseif status == "awaiting" then
     hl = Theme.PROMPT_APPROVAL_HL
+    glyph = "!"
   end
-  return { comp = ui.label, props = { text = text, height = 1, width = #label, style = { text_hl = hl } } }
+
+  local text = { { glyph .. " ", hl = hl } }
+  if palette then
+    local center = (tick * 0.5) % (#label + 4) - 1
+    for i = 1, #label do
+      local strength = math.max(0, 1 - math.abs(i - center) / 2.5)
+      local level = math.floor(strength * #palette.shimmer + 0.5)
+      text[#text + 1] = { label:sub(i, i), hl = palette.shimmer[level] or hl }
+    end
+  else
+    text[#text + 1] = { label, hl = hl }
+  end
+  return { comp = ui.label, props = { text = text, height = 1, width = #label + 2 } }
 end
 
 return PromptActivity

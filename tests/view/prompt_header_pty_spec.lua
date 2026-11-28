@@ -10,11 +10,11 @@ describe("the draft header in a real terminal", function()
         vim.o.termguicolors = true
         require("weave").setup({})
         local client = { state = "connected" }
-        function client:create_session(handlers, cb) self.handlers = handlers; cb({ sessionId = "test" }) end
+        function client:create_session(handlers, cb) self.handlers, self.ready = handlers, cb end
         function client:send_prompt(_, _, cb) self.finish = cb end
         local session = require("weave.session"):new({ get_instance = function(_, cb) cb(client); return client end })
         session:start()
-        assert(vim.wait(1000, function() return session:is_ready() end))
+        _G.ready = function() client.ready({ sessionId = "test" }) end
         local store = session:get_store()
         local panel = require("weave.view.panel").open({
           store = store, session = session, on_submit = function(text) session:submit(text) end, prefs = require("weave.view.prefs"):new(), width = 77, sidebar_width = 18,
@@ -22,7 +22,7 @@ describe("the draft header in a real terminal", function()
         panel.focus_prompt()
         local input = vim.api.nvim_get_current_win()
         vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(input), 0, -1, false, { "draft" })
-        local function capture(label)
+        local function capture(label, check_motion)
           vim.cmd.redraw()
           for row, line in ipairs(vim.api.nvim_buf_get_lines(panel.bufnr, 0, -1, false)) do
             local byte = line:find(label, 1, true)
@@ -37,10 +37,17 @@ describe("the draft header in a real terminal", function()
               local colors = {}
               for col = x, x + #label - 1 do colors[#colors + 1] = vim.fn.screenattr(y, col) end
               local sample = {
+                glyph = cells(x - 2, 1), gap = cells(x - 1, 1), glyph_hl = vim.fn.screenattr(y, x - 2),
                 label = cells(x, #label), colors = colors, pos = { y, x },
                 label_hl = vim.fn.screenattr(y, x),
                 draft_hl = vim.fn.screenattr(y + 2, x),
               }
+              if check_motion then
+                sample.moved = vim.wait(650, function()
+                  vim.cmd.redraw()
+                  return cells(x - 2, 1) ~= sample.glyph and cells(x, #label) == label
+                end, 40)
+              end
               vim.fn.writefile({ vim.json.encode(sample) }, %q, "a")
               return
             end
@@ -61,10 +68,11 @@ describe("the draft header in a real terminal", function()
         end
       ]]):format(path),
       steps = {
+        { lua = "capture('Busy'); ready()", wait_ms = 140 },
         { lua = "capture('Waiting'); blur()", wait_ms = 140 },
         { lua = "capture('Waiting'); submit()", wait_ms = 140 },
         { lua = "capture('Thinking'); generate()", wait_ms = 160 },
-        { lua = "capture('Generating')", wait_ms = 320 },
+        { lua = "capture('Generating', true)", wait_ms = 1000 },
         { lua = "capture('Generating'); approval()", wait_ms = 140 },
         { lua = "capture('Needs approval')", wait_ms = 250 },
         { lua = "capture('Needs approval'); finish()", wait_ms = 150 },
@@ -73,15 +81,27 @@ describe("the draft header in a real terminal", function()
     })
     local samples = vim.tbl_map(vim.json.decode, vim.fn.readfile(path))
     vim.fn.delete(path)
-    assert.equal(8, #samples)
-    for i, label in ipairs({ "Waiting", "Waiting", "Thinking", "Generating", "Generating", "Needs approval", "Needs approval", "Waiting" }) do
-      assert.equal(label, samples[i].label)
-      assert.same(samples[1].pos, samples[i].pos)
+    assert.same({ "Busy", "Waiting", "Waiting", "Thinking", "Generating", "Generating", "Needs approval", "Needs approval", "Waiting" },
+      vim.tbl_map(function(sample) return sample.label end, samples))
+    local busy, waiting, blurred, thinking, first, second, approval, held, finished = unpack(samples)
+    for _, sample in ipairs(samples) do
+      assert.same(waiting.pos, sample.pos)
+      assert.equal(" ", sample.gap)
+      assert.equal(1, vim.api.nvim_strwidth(sample.glyph))
     end
-    assert.is_true(samples[1].label_hl ~= samples[2].label_hl)
-    assert.is_true(samples[1].draft_hl ~= samples[2].draft_hl)
-    assert.is_false(vim.deep_equal(samples[4].colors, samples[5].colors))
-    assert.same(samples[6], samples[7])
-    assert.same(samples[1], samples[8])
+    assert.equal("✧", waiting.glyph)
+    assert.equal("!", approval.glyph)
+    assert.is_true(first.moved)
+
+    local seen = {}
+    for _, sample in ipairs({ busy, waiting, blurred, thinking, first, approval }) do
+      assert.is_nil(seen[sample.glyph_hl])
+      seen[sample.glyph_hl] = true
+    end
+    assert.is_true(waiting.label_hl ~= blurred.label_hl)
+    assert.is_true(waiting.draft_hl ~= blurred.draft_hl)
+    assert.is_false(vim.deep_equal(first.colors, second.colors))
+    assert.same(approval, held)
+    assert.same(waiting, finished)
   end)
 end)
