@@ -44,6 +44,8 @@ describe("view.prompt", function()
       return false
     end
     assert.is_true(has_summary())
+    local header = vim.api.nvim_get_hl(0, { name = Theme.PROMPT_HEADER_HL, link = false })
+    assert.equal(header.bg, highlight_at(handle.bufnr, "1 comment").bg)
     require("weave.settings").for_session(s):set("flush_with_next_message", false)
     vim.wait(200, function() return not has_summary() end)
     assert.is_false(has_summary())

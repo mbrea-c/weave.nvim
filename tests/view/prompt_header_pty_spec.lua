@@ -8,6 +8,7 @@ describe("the draft header in a real terminal", function()
       rtp = { fibrous, vim.fn.getcwd() }, cols = 100, rows = 30,
       init = ([[
         vim.o.termguicolors = true
+        vim.api.nvim__inspect_cell(1, 0, 0) -- enable highlight inspection before the first panel redraw
         require("weave").setup({})
         local client = { state = "connected" }
         function client:create_session(handlers, cb) self.handlers, self.ready = handlers, cb end
@@ -42,6 +43,19 @@ describe("the draft header in a real terminal", function()
                 label_hl = vim.fn.screenattr(y, x),
                 draft_hl = vim.fn.screenattr(y + 2, x),
               }
+              local surface = vim.api.nvim_get_hl(0, { name = "WeavePromptHeaderSurface", link = false }).bg
+              sample.header_surface = surface
+              for col = x - 2, x - 3 + vim.api.nvim_win_get_width(input) do
+                local cell = vim.api.nvim__inspect_cell(1, y - 1, col - 1)
+                if cell[2].background ~= surface then
+                  sample.wrong_cell = col
+                  break
+                end
+              end
+              for _, group in ipairs({ "WeavePanelSurface", "WeavePromptSurface", "WeavePromptFocusedSurface" }) do
+                local other = vim.api.nvim_get_hl(0, { name = group, link = false }).bg
+                if surface == other then sample.matching_surface = group end
+              end
               if check_motion then
                 sample.moved = vim.wait(650, function()
                   vim.cmd.redraw()
@@ -85,6 +99,9 @@ describe("the draft header in a real terminal", function()
       vim.tbl_map(function(sample) return sample.label end, samples))
     local busy, waiting, blurred, thinking, first, second, approval, held, finished = unpack(samples)
     for _, sample in ipairs(samples) do
+      assert.is_not_nil(sample.header_surface)
+      assert.is_nil(sample.wrong_cell)
+      assert.is_nil(sample.matching_surface)
       assert.same(waiting.pos, sample.pos)
       assert.equal(" ", sample.gap)
       assert.equal(1, vim.api.nvim_strwidth(sample.glyph))

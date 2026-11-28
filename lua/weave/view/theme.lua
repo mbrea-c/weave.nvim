@@ -7,6 +7,7 @@
 local M = {}
 
 M.PANEL_HL = "WeavePanelSurface"
+M.PROMPT_HEADER_HL = "WeavePromptHeaderSurface"
 M.PROMPT_HL = "WeavePromptSurface"
 M.PROMPT_FOCUSED_HL = "WeavePromptFocusedSurface"
 M.PROMPT_WAITING_HL = "WeavePromptWaiting"
@@ -190,6 +191,21 @@ local function define_panel_highlights()
   local fg = prompt.fg or normal.fg or (vim.o.background == "dark" and 0xffffff or 0x101010)
   vim.api.nvim_set_hl(0, M.PROMPT_FOCUSED_HL, { bg = blend(bg, fg, 0.10), fg = fg, default = true })
   local dark = vim.o.background == "dark"
+  local panel_bg = normal.bg or (dark and 0x181818 or 0xf6f6f6)
+  local focused = global_highlight(M.PROMPT_FOCUSED_HL)
+  local header_bg = blend(panel_bg, bg, 0.5)
+  if header_bg == panel_bg or header_bg == bg or header_bg == focused.bg then
+    -- Some schemes use the same fill for the transcript and draft.
+    header_bg = blend(panel_bg, fg, 0.06)
+  end
+  local header_cterm
+  for _, shade in ipairs(dark and { 236, 235, 237, 238 } or { 253, 254, 252, 251 }) do
+    if shade ~= (panel.ctermbg or normal.ctermbg) and shade ~= prompt.ctermbg and shade ~= focused.ctermbg then
+      header_cterm = shade
+      break
+    end
+  end
+  vim.api.nvim_set_hl(0, M.PROMPT_HEADER_HL, { bg = header_bg, ctermbg = header_cterm, default = true })
   vim.api.nvim_set_hl(0, M.PROMPT_WAITING_HL, {
     fg = dark and 0x98a1af or 0x68707a, ctermfg = dark and 246 or 242, default = true,
   })

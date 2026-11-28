@@ -424,7 +424,8 @@ function M.Prompt(ctx, props)
   local name = preset.label or preset.name
   local preset_hl = Theme.PROMPT_PRESET_HL[preset.name] or Theme.PROMPT_PRESET_HL.ask
   local header = {
-    comp = ui.row, key = "prompt-header", props = { height = 1, gap = 1 },
+    comp = ui.row, key = "prompt-header",
+    props = { height = 1, gap = 1, style = { hl = Theme.PROMPT_HEADER_HL } },
     children = {
       { comp = PromptActivity, memo = true, props = { status = status, focused = focused.get() } },
       { comp = ui.label, props = { grow = 1, fill = function(width)

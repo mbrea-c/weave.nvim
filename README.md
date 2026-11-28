@@ -171,9 +171,10 @@ This layout requires fibrous's inline `overflow = "hidden"` support.
 ### Panel colors
 
 A colorscheme can set `WeavePanelSurface` for the dock and transcript and
-`WeavePanelDivider` for the sidebar divider. The draft uses `WeavePromptSurface`
-when focus is elsewhere and `WeavePromptFocusedSurface` while editing. The
-glyph and status word share a highlight. Set `WeavePromptWaiting` and
+`WeavePanelDivider` for the sidebar divider. `WeavePromptHeaderSurface` sets the
+background across the activity, permission preset, and feedback count. The draft
+uses `WeavePromptSurface` when focus is elsewhere and `WeavePromptFocusedSurface`
+while editing. The glyph and status word share a highlight. Set `WeavePromptWaiting` and
 `WeavePromptWaitingFocused` for idle, `WeavePromptBusy` for startup,
 `WeavePromptThinking` for reasoning, `WeavePromptActivity` for generation,
 and `WeavePromptApproval` for a pending request. The shimmer shades run from
