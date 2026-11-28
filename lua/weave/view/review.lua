@@ -2,6 +2,8 @@
 local mount = require("fibrous.inline.mount")
 local ui = require("fibrous.inline.components")
 local Review = require("weave.review")
+local Registry = require("weave.registry")
+local Picker = require("weave.view.review_picker")
 local M = {}
 local by_buffer, by_tab = {}, {}
 
@@ -18,7 +20,8 @@ local function detail(_, props)
   local children = { label(props.path or "No changed files", "Title") }
   for _, row in ipairs(props.rows) do
     local hl = row.heading and "DiffText" or ({ ["+"] = "DiffAdd", ["-"] = "DiffDelete" })[row.text:sub(1, 1)]
-    local text = row.actor and { { ("%-9s "):format(row.actor), hl = "Comment" }, row.text } or row.text
+    local actor = row.actor and (row.actor:match("^Agent #%d+") or row.actor)
+    local text = actor and { { ("%-9s "):format(actor), hl = "Comment" }, row.text } or row.text
     children[#children + 1] = label(text, hl, row.heading and props.comment or nil)
   end
   return { comp = ui.col, children = children }
@@ -47,6 +50,8 @@ local function sidebar(_, props)
   local v = props.view
   local children = {
     label("Workspace review", "Title"),
+    label("Session " .. v.owner_name, "Directory", v.can_switch and v.choose_session or nil),
+    label("Compare from… " .. v.state.selected.label, "Special", v.choose_point),
     label("Refresh", "Special", v.refresh),
     { comp = ui.checkbox, props = {
       label = "Include Git changes", checked = v.state.include_git, on_toggle = v.toggle_git,
@@ -60,7 +65,7 @@ local function sidebar(_, props)
   for _, name in ipairs(vim.fn.sort(vim.tbl_keys(groups))) do
     local repo = repos[name]
     if repo then
-      children[#children + 1] = label(name .. "  " .. (repo.ref or "Choose Git base"), "Directory",
+      children[#children + 1] = label(name .. "  " .. (repo.ref == ":checkpoint" and "Session point" or repo.ref or "Choose Git base"), "Directory",
         function() v.choose_base(repo) end)
     else
       children[#children + 1] = label(name, "Directory")
@@ -80,6 +85,15 @@ function M.open(state)
     return state.view
   end
   local v = { state = state, result = Review.refresh(state), rows = {} }
+  local function session_label()
+    local name = Review.session_name(state.entry)
+    local can_switch = #Registry.list() > (state.entry and not state.closed and 1 or 0)
+    if state.closed then name = name .. " (closed)" end
+    if name == v.owner_name and can_switch == v.can_switch then return end
+    v.owner_name, v.can_switch = name, can_switch
+    if v.list then v.list.set_props({ view = v }) end
+  end
+  session_label()
   vim.cmd.tabnew()
   v.tab = vim.api.nvim_get_current_tabpage()
   if state.entry then require("weave.registry").select(state.entry.key, v.tab) end
@@ -90,6 +104,7 @@ function M.open(state)
   local function cleanup()
     if v.released then return end
     v.released = true
+    if v.unsubscribe then v.unsubscribe() end
     if state.view == v then state.view = nil end
     by_tab[v.tab] = nil
     if v.detail then by_buffer[v.detail.bufnr] = nil end
@@ -127,14 +142,9 @@ function M.open(state)
     state.include_git = not state.include_git
     if not v.refresh() then state.include_git = not state.include_git end
   end
-  function v.choose_base(repo)
-    vim.ui.input({ prompt = repo.name .. " base (ref or :checkpoint): ", default = repo.ref or "" }, function(ref)
-      if not ref or state.view ~= v then return end
-      local previous = state.refs[repo.name]
-      state.refs[repo.name] = ref ~= "" and ref or nil
-      if not v.refresh() then state.refs[repo.name] = previous end
-    end)
-  end
+  function v.choose_base(repo) return Picker.commits(v, repo) end
+  function v.choose_session() return Picker.sessions(v) end
+  function v.choose_point() return Picker.timeline(v) end
   local ok, err = pcall(function()
     v.detail = mount.buffer(detail, { rows = {} }, { winid = right, mode = "scroll", on_unmount = cleanup })
     v.list = mount.buffer(sidebar, { view = v }, { winid = left, mode = "scroll", on_unmount = cleanup })
@@ -150,6 +160,7 @@ function M.open(state)
     vim.keymap.set("n", "c", comment, { buffer = v.detail.bufnr, desc = "Comment on diff" })
     vim.keymap.set("x", "c", function() require("weave.feedback").comment_selection() end,
       { buffer = v.detail.bufnr, desc = "Comment on selected diff lines" })
+    v.unsubscribe = Registry.subscribe(session_label)
     vim.api.nvim_set_current_win(left)
   end)
   if not ok then v.close(); error(err) end
@@ -163,7 +174,7 @@ function M.capture(buf, range)
   if not v or v.state.closed then return nil, "review conversation is no longer open" end
   local first, last = range.lnum - 1, (range.end_lnum or range.lnum) - 1
   local row = v.rows[first]
-  if not row or not v.rows[last] then return nil, "select a diff hunk or changed lines" end
+  if not row or not row.header or not v.rows[last] then return nil, "select a diff hunk or changed lines" end
   if row.heading and first == last then
     while v.rows[last + 1] and not v.rows[last + 1].heading do last = last + 1 end
   end

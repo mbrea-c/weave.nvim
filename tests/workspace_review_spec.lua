@@ -46,6 +46,84 @@ describe("workspace diff review", function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 
+  it("keeps historical bookmarks and shared edits inside each session's time window", function()
+    local Review = require("weave.review")
+    local path = root .. "/f"
+    write(path, { "start" })
+    local function entry(key)
+      local session = { get_store = function(self) return self end,
+        permissions = function() return { project_root = function() return root end } end }
+      local e = { key = key, session = session }
+      Review.watch(e)
+      return e, Review.for_session(e)
+    end
+    local a, first = entry(1)
+    write(path, { "middle" })
+    local middle = Review.checkpoint(first, "After setup")
+    local b, second = entry(2)
+    write(path, { "end" })
+    Review.agent_edit(path, { "middle" }, { "end" }, b.session)
+    assert.equal("middle\n", Review.refresh(second).files.f.before)
+    Review.choose(first, first.start)
+    assert.equal("start\n", Review.refresh(first).files.f.before)
+    Review.choose(first, middle)
+    local f = Review.refresh(first).files.f
+    assert.equal("middle\n", f.before)
+    assert.truthy(Review.rows(f)[2].actor:find("#2", 1, true))
+    assert.has_error(function() Review.choose(second, first.start) end)
+    Review.forget(a)
+    Review.forget(b)
+  end)
+
+  it("reports an unavailable preimage for an uncaptured external edit", function()
+    local Review = require("weave.review")
+    local path = root .. "/large"
+    write(path, { string.rep("x", 600 * 1024) })
+    local s = Review.new(root)
+    write(path, { "replacement" })
+    local f = Review.refresh(s).files.large
+    assert.equal("Earlier version unavailable", Review.rows(f)[1].text)
+    local point = Review.checkpoint(s)
+    write(path, { "again" })
+    Review.choose(s, point)
+    assert.equal("replacement\n", Review.refresh(s).files.large.before)
+  end)
+
+  it("keeps a missing preimage visible when an external edit precedes a tool edit", function()
+    local Review = require("weave.review")
+    local path = root .. "/large"
+    write(path, { string.rep("x", 600 * 1024) })
+    local s = Review.new(root)
+    write(path, { "external" })
+    require("weave.tools.fs").edit.handler({ path = path, old_string = "external", new_string = "later" })
+    assert.equal("Earlier version unavailable", Review.rows(Review.refresh(s).files.large)[1].text)
+  end)
+
+  it("bookmarks the workspace observed at a turn boundary, including shell edits", function()
+    local Review = require("weave.review")
+    write(root .. "/f", { "start" })
+    local emit
+    local session = { get_store = function(self) return self end,
+      permissions = function() return { project_root = function() return root end } end,
+      subscribe_events = function(_, cb) emit = cb; return function() emit = nil end end }
+    local entry = { session = session }
+    Review.watch(entry)
+    emit({ kind = "turn_started" })
+    write(root .. "/f", { "turn one" })
+    emit({ kind = "turn_finished" })
+    local state = Review.for_session(entry)
+    local finish = Review.timeline(state)[1]
+    assert.equal("After turn 1", finish.label)
+    Review.choose(state, finish)
+    Review.bookmark(state, "Ready for review")
+    write(root .. "/f", { "later" })
+    assert.equal("turn one\n", Review.refresh(state).files.f.before)
+    Review.choose(state, state.start)
+    assert.equal("start\n", Review.refresh(state).files.f.before)
+    Review.forget(entry)
+    assert.is_nil(emit)
+  end)
+
   it("tracks the contributor on each side of a mixed hunk", function()
     local Review = require("weave.review")
     write(root .. "/f", { "first", "second", "third" })
@@ -85,6 +163,88 @@ describe("workspace diff review", function()
     assert.equal("Git only", rows[#rows].actor)
     s.include_git = false
     assert.equal(0, #Review.refresh(s).paths)
+  end)
+
+  it("selects a historical point and a Git commit through the review popovers", function()
+    local function git(...)
+      local args = { "git", "-C", root, "-c", "user.name=Review", "-c", "user.email=test@example.org" }
+      vim.list_extend(args, {...})
+      assert.equal(0, vim.system(args):wait().code)
+    end
+    git("init", "-q", "-b", "main")
+    write(root .. "/f", { "first" })
+    git("add", "f")
+    git("commit", "-qm", "first revision")
+    git("branch", "parent")
+    git("branch", "--set-upstream-to=parent")
+    write(root .. "/f", { "at start" })
+    local Review = require("weave.review")
+    local state = Review.new(root)
+    write(root .. "/f", { "latest" })
+    git("commit", "-qam", "second revision")
+    local v = require("weave.view.review").open(state)
+    local function pick(pattern)
+      assert.is_true(vim.fn.search(pattern, "w") > 0)
+      vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+    end
+    pick("Compare from")
+    assert.is_true(vim.fn.search("Git .*  [0-9a-f]", "w") > 0)
+    pick("Session start")
+    assert.equal("at start\n", v.result.files.f.before)
+    v.choose_base(v.result.repos[1])
+    pick("first revision")
+    assert.equal("first\n", v.result.files.f.before)
+    assert.equal("latest", vim.fn.readfile(root .. "/f")[1])
+    v.close()
+  end)
+
+  it("opens the selected conversation's own review and preserves the previous tab", function()
+    local Registry = require("weave.registry")
+    local Review = require("weave.review")
+    local View = require("weave.view.review")
+    local entries = {}
+    local path = root .. "/shared"
+    write(path, { "start" })
+    for key, name in ipairs({ "Alpha", "Beta" }) do
+      local history = {}
+      local session = { get_store = function(self) return self end, transcript = function() return history end,
+        permissions = function() return { project_root = function() return root end } end }
+      entries[key] = { key = key, session = session, name = name }
+      Review.watch(entries[key])
+    end
+    local list = Registry.list
+    Registry.list = function() return entries end
+    local ok, err = pcall(function()
+      write(path, { "Beta edit" })
+      Review.agent_edit(path, { "start" }, { "Beta edit" }, entries[2].session)
+      local a = View.open(Review.for_session(entries[1]))
+      local feedback = require("weave.feedback")
+      local c = assert(feedback.add({ bufnr = a.detail.bufnr, range = { lnum = 2 }, body = "Discuss in Alpha" }))
+      a.state.include_git = false
+      a.choose_session()
+      assert.is_true(vim.fn.search("Beta", "w") > 0)
+      vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+      local b = View.current()
+      assert.equal(entries[2], b.state.entry)
+      assert.is_true(b.tab ~= a.tab)
+      b.choose_session()
+      assert.is_true(vim.fn.search("Alpha", "w") > 0)
+      vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+      assert.equal(a, View.current())
+      assert.is_false(a.state.include_git)
+      assert.is_nil(feedback.pending_message(entries[2].session))
+      local message = assert(feedback.pending_message(entries[1].session))
+      assert.truthy(message.text:find("Discuss in Alpha", 1, true))
+      message.on_dropped()
+      require("weave.feedback_store").remove(c.id)
+    end)
+    Registry.list = list
+    for _, e in ipairs(entries) do
+      local s = Review.for_session(e)
+      if s.view then s.view.close() end
+      Review.forget(e)
+    end
+    assert.is_true(ok, err)
   end)
 
   it("renders the Git checkbox before its label and toggles it with Return", function()

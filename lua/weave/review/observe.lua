@@ -7,10 +7,7 @@ local M = {}
 local tracked, group = {}, nil
 
 local function contents(buf)
-  local n = vim.api.nvim_buf_line_count(buf)
-  if vim.api.nvim_buf_get_offset(buf, n) > Workspace.file_limit then return nil end
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  return table.concat(lines, "\n") .. (vim.bo[buf].endofline and "\n" or "")
+  return Workspace.buffer(buf)
 end
 
 local function flush(buf, slot)
@@ -26,12 +23,13 @@ function M.flush()
   for buf, slot in pairs(tracked) do flush(buf, slot) end
 end
 
-function M.start(eligible, emit)
+function M.start(eligible, emit, remember)
   local function track(buf)
     if tracked[buf] or not vim.api.nvim_buf_is_loaded(buf) or vim.bo[buf].buftype ~= "" then return end
     local path = vim.api.nvim_buf_get_name(buf)
     if path == "" or not eligible(path) then return end
     local slot = { path = path, before = contents(buf), emit = emit }
+    if not vim.bo[buf].modified then remember(path, slot.before) end
     tracked[buf] = slot
     vim.api.nvim_buf_attach(buf, false, {
       on_lines = function()

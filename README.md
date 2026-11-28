@@ -536,28 +536,41 @@ Select a changed file on the left with Return to focus its unified diff. Use
 The displayed revision stays fixed while you read. Widget mode navigates files
 and hunk headers. Use Visual mode or toggle widget mode off for individual lines.
 
-A managed conversation starts with a workspace checkpoint. `:Weave checkpoint`
-sets a new baseline. Without a selected conversation the first checkpoint or
-review starts a comparison for the current directory. Checkpoints live in the
-editor and include unsaved text. They use ripgrep's ignore rules, skip binary
-files and files over 1 MiB, and have a 32 MiB text budget. To take checkpoints
-on first use, set `review.capture_on_start = false` in setup.
+The sidebar names the conversation that receives your feedback. With multiple
+sessions open, select the name to open or focus another session's review tab.
+Each tab keeps its checkpoint, Git bases and feedback drafts. Sessions sharing
+a workspace see edits from every contributor since their own starting point.
+Without a selected session, the review follows the current directory.
 
-**Include Git changes** starts checked. The review includes tracked changes from
-repositories under the workspace, including nested worktrees. Each repository
-starts from its branch's upstream or an identifiable parent branch. Select its
-base in the file pane to enter a branch, tag, commit, or `:checkpoint`. Ambiguous
-bases use the workspace checkpoint until you choose. To start new reviews with
-the checkbox off, set `review.include_git = false` in setup.
+**Compare from…** opens the timeline. Select session start, a turn boundary, an
+observed edit, or a named checkpoint to compare the current files against that
+moment. An edit row represents the state after the edit. Choose **Name selected
+point…** to bookmark it, or **Checkpoint now** (also `:Weave checkpoint`) to
+bookmark the current workspace. Selecting a point applies it to every repository.
+History lives in the editor. Managed sessions capture their start automatically.
+Set `review.capture_on_start = false` to begin capture on first use.
 
-Each changed line shows its observed contributor. A Weave write appears as
-`agent`, an editor edit as `you`, and a change first seen on refresh as
-`unknown`. Pre-checkpoint changes from the Git comparison appear as `Git only`.
-Press `c` on a header to comment on the whole hunk, or on a line or Visual
-selection for a smaller range. Your existing feedback mappings work here too.
-The draft keeps the file, both line ranges and the quoted diff, including
-deletions. Send it through the usual feedback flow or with `:Weave flush`
-for the selected conversation.
+**Include Git changes** starts checked. Each repository initially uses its
+branch's upstream or identifiable parent, falling back to the session point.
+Select a repository to browse commits or search by subject, branch, tag or SHA.
+Its selection overrides that repository alone. The timeline includes observed
+Git HEAD changes while Git is enabled. Set `review.include_git = false` to
+start with the checkbox off.
+
+Capture indexes paths, keeps Git object IDs for clean tracked files, and retains
+dirty tracked files, unsaved text and observed edit versions. Scans at session
+start, turn boundaries and refresh can pick up external changes. For untracked
+files it keeps metadata and up to 256 KiB of initial contents per workspace.
+An external overwrite or deletion before capture can leave **Earlier version
+unavailable**. Untracked discovery follows ripgrep's ignore rules. Binary files
+and files over 1 MiB are excluded from text diffs.
+
+Line attribution identifies the agent's session when known, your editor edits
+as `you`, changes first seen in a scan as `unknown`, and changes supplied by a
+Git base as `Git only`. Press `c` on a hunk header, a line or a Visual selection
+to comment. The draft keeps the path, both line ranges and the quoted diff,
+including deletions. Send it through the usual feedback flow or `:Weave flush`
+in that review's conversation.
 
 ### Inline code feedback
 

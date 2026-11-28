@@ -317,6 +317,14 @@ M.read = {
 -- write
 ---------------------------------------------------------------------------
 
+local function before_write(target, ctx)
+  local review = package.loaded["weave.review"]
+  if review then
+    local path = target.path or vim.api.nvim_buf_get_name(target.bufnr)
+    return review.before_write(path, target.bufnr, ctx and ctx.caller and ctx.caller.session)
+  end
+end
+
 M.write = {
   description = table.concat({
     "Write full content to a file or Neovim buffer.",
@@ -353,7 +361,9 @@ M.write = {
     -- authoritative history for managed sessions.
     if not ctx and target.path then Snapshots.capture(target.path, args.content) end
     local lines = content_lines(args.content)
+    local finished = before_write(target, ctx)
     local where = land(target, lines, args.content)
+    if finished then finished() end
     local path = target.path or (target.bufnr and vim.api.nvim_buf_get_name(target.bufnr))
     return ("wrote %d lines to %s"):format(#lines, where)
       .. (created and "\n[weave write: created]" or "")
@@ -429,7 +439,9 @@ M.edit = {
     end
 
     local new_text = replace_plain(text, old, new)
+    local finished = before_write(target, ctx)
     local where = land(target, vim.split(new_text, "\n", { plain = true }), new_text)
+    if finished then finished() end
     local path = target.path or (target.bufnr and vim.api.nvim_buf_get_name(target.bufnr))
     return ("replaced %d occurrence(s) in %s"):format(n, where)
       .. Snapshots.record(ctx, content_lines(text), content_lines(new_text),
