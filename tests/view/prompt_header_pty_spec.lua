@@ -40,16 +40,16 @@ describe("the draft header in a real terminal", function()
               local colors = {}
               for col = x, x + #label - 1 do colors[#colors + 1] = vim.fn.screenattr(y, col) end
               local sample = {
-                glyph = cells(x - 2, 1), gap = cells(x - 1, 1), glyph_hl = vim.fn.screenattr(y, x - 2),
+                glyph = cells(x - 4, 1), gap = cells(x - 1, 1), glyph_hl = vim.fn.screenattr(y, x - 4),
                 label = cells(x, #label), colors = colors, pos = { y, x },
                 label_hl = vim.fn.screenattr(y, x),
                 draft_hl = vim.fn.screenattr(y + 2, x),
               }
               local surface = vim.api.nvim_get_hl(0, { name = "WeavePromptHeaderSurface", link = false }).bg
               sample.header_surface = surface
-              for col = x - 2, x - 3 + vim.api.nvim_win_get_width(input) do
+              for col = x - 6, x - 7 + vim.api.nvim_win_get_width(input) do
                 local cell = vim.api.nvim__inspect_cell(1, y - 1, col - 1)
-                if col == x - 2 then sample.glyph_fg = cell[2].foreground end
+                if col == x - 4 then sample.glyph_fg = cell[2].foreground end
                 if cell[2].background ~= surface then
                   sample.wrong_cell = col
                   break
@@ -60,19 +60,29 @@ describe("the draft header in a real terminal", function()
                 if surface == other then sample.matching_surface = group end
               end
               if check_motion then
-                local glyphs = {}
+                local low, high = 255, 0
+                local small, expanded = false, false
                 vim.wait(2900, function()
                   vim.cmd.redraw()
-                  local glyph = cells(x - 2, 1)
-                  if glyph ~= glyphs[#glyphs] then glyphs[#glyphs + 1] = glyph end
+                  local width = vim.api.nvim_strwidth(vim.trim(cells(x - 6, 5)))
+                  if width == 1 then
+                    small = true
+                    if expanded then sample.pulsed = true end
+                  elseif width == 5 and small then
+                    expanded = true
+                  end
                   for col = x, x + #label - 1 do
-                    local fg = vim.api.nvim__inspect_cell(1, y - 1, col - 1)[2].foreground or 0
+                    local attrs = vim.api.nvim__inspect_cell(1, y - 1, col - 1)[2]
+                    local fg = attrs.foreground or 0
+                    if attrs.bold and col == x then sample.sweep_start = true end
+                    if attrs.bold and col == x + #label - 1 then sample.sweep_end = true end
                     local r, g, b = bit.rshift(fg, 16), bit.band(bit.rshift(fg, 8), 255), bit.band(fg, 255)
+                    low, high = math.min(low, g), math.max(high, g)
                     if r < math.max(g, b) + 50 then sample.off_red = fg end
                   end
-                  return table.concat(glyphs):find("∙∘⋄✧✦✧⋄∘∙", 1, true) ~= nil
+                  return sample.pulsed and sample.sweep_start and sample.sweep_end
                 end, 25)
-                sample.cycle = table.concat(glyphs)
+                sample.shimmer_range = high - low
               end
               vim.fn.writefile({ vim.json.encode(sample) }, %q, "a")
               return
@@ -125,7 +135,9 @@ describe("the draft header in a real terminal", function()
     assert.equal("✧", waiting.glyph)
     assert.equal("!", approval.glyph)
     assert.is_nil(first.off_red)
-    assert.truthy(first.cycle:find("∙∘⋄✧✦✧⋄∘∙", 1, true), first.cycle)
+    assert.is_true(first.pulsed)
+    assert.is_true(first.sweep_start and first.sweep_end)
+    assert.is_true(first.shimmer_range >= 55)
 
     local seen = {}
     for _, sample in ipairs({ busy, waiting, blurred, thinking, first, approval }) do

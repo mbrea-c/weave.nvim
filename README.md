@@ -141,9 +141,9 @@ The panel is **one docked pane** with three regions:
   the task list, running terminal tasks, MCP servers, your pending
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
-  left and the permission preset and pending feedback on the right. A one-cell
-  dot grows into a filled star and shrinks back beside the status word. The
-  word shimmers in its own color throughout the cycle. By default, `Busy` is violet,
+  left and the permission preset and pending feedback on the right. A star sends
+  rays out across five cells, then contracts to a dot. A bold highlight sweeps
+  across the status word in its own color. By default, `Busy` is violet,
   `Thinking` yellow, and `Generating` red. The star rests at `✧ Waiting` in
   muted blue, with a stronger blue when the draft has focus. A steady amber `! Needs approval`
   marks a pending request.

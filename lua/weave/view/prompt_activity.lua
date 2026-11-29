@@ -7,8 +7,8 @@ local labels = {
   generating = "Generating", awaiting = "Needs approval",
 }
 
--- Each step changes the silhouette within one terminal cell.
-local star = { "∙", "∘", "⋄", "✧", "✦", "✧", "⋄", "∘" }
+-- Keep the center fixed as the two rays grow out into adjacent cells.
+local star = { "  ∙  ", "  ✧  ", " ╶✦╴ ", " −✦− ", "╶−✦−╴", " −✦− ", " ╶✦╴ ", "  ✧  " }
 
 local function PromptActivity(ctx, props)
   local status = props.status
@@ -32,14 +32,14 @@ local function PromptActivity(ctx, props)
   end, { active })
 
   local hl = props.focused and Theme.PROMPT_WAITING_FOCUSED_HL or Theme.PROMPT_WAITING_HL
-  local glyph = "✧"
+  local glyph = "  ✧  "
   local tick = frame.get()
   if palette then
     hl = palette.hl
     glyph = star[1 + math.floor(tick / 2) % #star]
   elseif status == "awaiting" then
     hl = Theme.PROMPT_APPROVAL_HL
-    glyph = "!"
+    glyph = "  !  "
   end
 
   local text = { { glyph .. " ", hl = hl } }
@@ -53,7 +53,7 @@ local function PromptActivity(ctx, props)
   else
     text[#text + 1] = { label, hl = hl }
   end
-  return { comp = ui.label, props = { text = text, height = 1, width = #label + 2 } }
+  return { comp = ui.label, props = { text = text, height = 1, width = #label + 6 } }
 end
 
 return PromptActivity
