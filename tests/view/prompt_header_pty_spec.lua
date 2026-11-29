@@ -40,16 +40,17 @@ describe("the draft header in a real terminal", function()
               local colors = {}
               for col = x, x + #label - 1 do colors[#colors + 1] = vim.fn.screenattr(y, col) end
               local sample = {
-                glyph = cells(x - 4, 1), gap = cells(x - 1, 1), glyph_hl = vim.fn.screenattr(y, x - 4),
+                glyph = cells(x - 2, 1), gap = cells(x - 1, 1), glyph_hl = vim.fn.screenattr(y, x - 2),
                 label = cells(x, #label), colors = colors, pos = { y, x },
+                label_offset = x - vim.fn.screenpos(input, 1, 1).col,
                 label_hl = vim.fn.screenattr(y, x),
                 draft_hl = vim.fn.screenattr(y + 2, x),
               }
               local surface = vim.api.nvim_get_hl(0, { name = "WeavePromptHeaderSurface", link = false }).bg
               sample.header_surface = surface
-              for col = x - 6, x - 7 + vim.api.nvim_win_get_width(input) do
+              for col = x - 2, x - 3 + vim.api.nvim_win_get_width(input) do
                 local cell = vim.api.nvim__inspect_cell(1, y - 1, col - 1)
-                if col == x - 4 then sample.glyph_fg = cell[2].foreground end
+                if col == x - 2 then sample.glyph_fg = cell[2].foreground end
                 if cell[2].background ~= surface then
                   sample.wrong_cell = col
                   break
@@ -61,15 +62,14 @@ describe("the draft header in a real terminal", function()
               end
               if check_motion then
                 local low, high = 255, 0
-                local small, expanded = false, false
+                local first_tip, crossed
                 vim.wait(2900, function()
                   vim.cmd.redraw()
-                  local width = vim.api.nvim_strwidth(vim.trim(cells(x - 6, 5)))
-                  if width == 1 then
-                    small = true
-                    if expanded then sample.pulsed = true end
-                  elseif width == 5 and small then
-                    expanded = true
+                  local glyph = cells(x - 2, 1)
+                  if glyph == "⭑" or glyph == "🟐" then
+                    first_tip = first_tip or glyph
+                    if glyph ~= first_tip then crossed = true end
+                    if crossed and glyph == first_tip then sample.pulsed = true end
                   end
                   for col = x, x + #label - 1 do
                     local attrs = vim.api.nvim__inspect_cell(1, y - 1, col - 1)[2]
@@ -122,6 +122,7 @@ describe("the draft header in a real terminal", function()
     local busy, waiting, blurred, thinking, first, second, approval, held, finished = unpack(samples)
     for _, sample in ipairs(samples) do
       assert.is_not_nil(sample.header_surface)
+      assert.equal(2, sample.label_offset)
       assert.is_nil(sample.wrong_cell)
       assert.is_nil(sample.matching_surface)
       assert.same(waiting.pos, sample.pos)
