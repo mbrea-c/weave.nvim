@@ -44,7 +44,7 @@ describe("sidebar overview", function()
   end
 
   it("centers a themed button chip in the footer at different sidebar widths", function()
-    for _, width in ipairs({ 24, 30, 42 }) do
+    for _, width in ipairs({ 24, 31, 42 }) do
       local p = props()
       p.sidebar_width = width
       local app = mount.floating(Sidebar.Sidebar, p, { width = width, height = 2 })
@@ -53,8 +53,8 @@ describe("sidebar overview", function()
       local first, last = line:find("[ Overview ]", 1, true)
       assert.is_not_nil(first)
       local cell = vim.api.nvim_strwidth(line:sub(1, first - 1))
-      -- A left border plus padding on each side leaves width - 3 cells.
-      assert.equal(2 + math.floor((width - 3 - 12) / 2), cell)
+      assert.equal(math.floor((width - 12) / 2), cell)
+      assert.equal(" ", line:sub(1, 1), "the sidebar starts with padding")
       local function has_highlight(group)
         for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(app.bufnr, -1, 0, -1, { details = true })) do
           if mark[2] == 1 and mark[4].hl_group == group

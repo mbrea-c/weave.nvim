@@ -144,8 +144,8 @@ function M.Section(ctx, props)
       },
     },
   }
-  -- text width inside the sidebar: its col chrome (3) + icon column and gap (2)
-  local text_w = math.max((props.width or 30) - 5, 4)
+  -- Allow two cells for sidebar padding and two for the icon and gap.
+  local text_w = math.max((props.width or 30) - 4, 4)
   local running = 0
   for _, t in ipairs(tasks) do
     if t.status == "running" then

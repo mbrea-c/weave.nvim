@@ -449,9 +449,8 @@ function M.TasksSection(ctx, props)
     rows[2] = dim("(no tasks)")
   else
     local shown, hidden = M.visible_tasks(state.plan, MAX_TASKS)
-    -- text width inside the sidebar: its col chrome (left border + x-padding
-    -- = 3) plus the icon column and gap (2)
-    local text_w = math.max((props.width or 30) - 5, 4)
+    -- Allow two cells for sidebar padding and two for the icon and gap.
+    local text_w = math.max((props.width or 30) - 4, 4)
     local truncated = false
     for _, e in ipairs(shown) do
       local lines, clamped = M.clamp_lines(e.content or "", text_w, MAX_TASK_LINES)
@@ -610,7 +609,7 @@ function M.Sidebar(_, props)
     comp = ui.col,
     props = {
       width = props.sidebar_width,
-      style = { padding = { x = 1 }, border = { left = true }, border_hl = Theme.DIVIDER_HL },
+      style = { padding = { x = 1 }, hl = Theme.SIDEBAR_HL },
     },
     children = {
       {

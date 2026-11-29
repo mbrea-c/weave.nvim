@@ -315,27 +315,25 @@ describe("view.sidebar", function()
     }, "acp")
     local handle = mount_sidebar(store)
 
-    -- glyphs: pending □ / in-progress ■ / done ✔ / failed ✖
-    local done_row, done_col = locate(handle.bufnr, "✔ write specs")
-    locate(handle.bufnr, "■ implement")
-    locate(handle.bufnr, "□ ship it")
-    local failed_row = locate(handle.bufnr, "✖ old idea")
-
-    -- the icons carry their own status colour (pending stays plain)...
-    local amber = marks_with(handle.bufnr, Theme.TASK_ICON_HL.in_progress)
-    assert.equal(1, #amber)
-    local green = marks_with(handle.bufnr, Theme.TASK_ICON_HL.completed)
-    assert.equal(1, #green)
-    assert.equal(done_row - 1, green[1].row)
-    local red = marks_with(handle.bufnr, Theme.TASK_ICON_HL.failed)
-    assert.equal(1, #red)
-
-    -- ...and only the TEXT of done/failed tasks is dimmed + struck through:
-    -- the strikethrough starts after the icon, which is never struck
-    local struck = marks_with(handle.bufnr, Theme.TASK_DONE_HL)
-    assert.equal(2, #struck)
-    assert.same({ done_row - 1, failed_row - 1 }, { struck[1].row, struck[2].row })
-    assert.is_true(struck[1].col > done_col)
+    local highlight_at = require("tests.view.highlight_at")
+    for _, task in ipairs(store.state.plan) do
+      local icon = Theme.TASK_ICON[task.status]
+      local label = task.content
+      locate(handle.bufnr, icon .. " " .. label)
+      local glyph = highlight_at(handle.bufnr, icon .. " " .. label)
+      local group = Theme.TASK_ICON_HL[task.status]
+      if group then
+        assert.equal(vim.api.nvim_get_hl(0, { name = group, link = false }).fg, glyph.fg)
+      end
+      assert.falsy(glyph.strikethrough)
+      local style = highlight_at(handle.bufnr, label)
+      if task.status == "completed" or task.status == "failed" then
+        assert.is_true(style.strikethrough)
+        assert.equal(vim.api.nvim_get_hl(0, { name = Theme.TASK_DONE_HL, link = false }).fg, style.fg)
+      else
+        assert.falsy(style.strikethrough)
+      end
+    end
     handle.unmount()
   end)
 
