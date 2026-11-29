@@ -556,12 +556,15 @@ Each tab keeps its checkpoint, Git bases and feedback drafts. Sessions sharing
 a workspace see edits from every contributor since their own starting point.
 Without a selected session, the review follows the current directory.
 
-**Compare from…** opens the timeline. Select session start, a turn boundary, an
-observed edit, or a named checkpoint to compare the current files against that
-moment. An edit row represents the state after the edit. Choose **Name selected
-point…** to bookmark it, or **Checkpoint now** (also `:Weave checkpoint`) to
-bookmark the current workspace. Selecting a point applies it to every repository.
-History lives in the editor. Managed sessions capture their start automatically.
+**Compare from…** opens on the current comparison point, marked ✓. Browse the
+timeline by day with `j` and `k`. Press Return on a group of file edits to
+expand it, or type `/` to filter by event, path or source, including folded
+edits. Return on a point compares all repositories from that moment. An edit
+represents the state just after the change. Esc closes the picker and keeps
+your comparison. In the review sidebar, **Name selected point…** bookmarks
+the applied point and **Checkpoint now** (also `:Weave checkpoint`) captures
+the current workspace. History lives in the editor. Managed sessions capture
+their start automatically.
 Set `review.capture_on_start = false` to begin capture on first use.
 
 **Include Git changes** starts checked. Each repository initially uses its

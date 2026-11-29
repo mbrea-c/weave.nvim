@@ -58,30 +58,4 @@ function M.commits(v, repo, skip, query)
   return popup("Git base for " .. repo.name, rows)
 end
 
-function M.timeline(v, offset)
-  offset = offset or 1
-  if offset == 1 and not v.refresh() then return end
-  local s = v.state
-  local rows = {
-    { "Checkpoint now", function() Review.checkpoint(s); v.refresh() end },
-    { "Name selected point…", function()
-      vim.ui.input({ prompt = "Checkpoint name: " }, function(name)
-        if name and vim.trim(name) ~= "" and not v.released then Review.bookmark(s, name); v.refresh() end
-      end)
-    end },
-  }
-  for _, repo in ipairs(v.result.repos) do
-    rows[#rows + 1] = { "Git base for " .. repo.name, function() M.commits(v, repo) end }
-  end
-  local points = Review.timeline(s)
-  for i = offset, math.min(#points, offset + page_size - 1) do
-    local p = points[i]
-    local display = ("%s%s  %s"):format(s.selected == p and "* " or "", os.date("%H:%M:%S", p.time), p.label)
-    rows[#rows + 1] = { display, function() Review.choose(s, p); v.refresh() end }
-  end
-  if offset > 1 then rows[#rows + 1] = { "Newer points", function() M.timeline(v, offset - page_size) end } end
-  if offset + page_size <= #points then rows[#rows + 1] = { "Older points", function() M.timeline(v, offset + page_size) end } end
-  return popup("Compare from", rows)
-end
-
 return M

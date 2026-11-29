@@ -167,6 +167,7 @@ end
 
 ---@class weave.view.PopupPolicy
 ---@field stable? boolean Keep the full width and height when content changes.
+---@field scroll_height? fun(rows: integer): integer Window height for a scrolling root with the given number of buffer rows.
 ---@field preferred_height? fun(props: table): integer Natural height for a fixed layout with a scrolling child.
 ---@field on_unmount? fun()
 
@@ -197,7 +198,10 @@ function M.mount(component, props, policy)
   local function fit()
     if policy.stable then apply(nil)
     elseif preferred then apply(preferred(props))
-    else apply(vim.api.nvim_buf_line_count(app.bufnr)) end
+    else
+      local rows = vim.api.nvim_buf_line_count(app.bufnr)
+      apply(policy.scroll_height and policy.scroll_height(rows) or rows)
+    end
   end
 
   local set_props = app.set_props

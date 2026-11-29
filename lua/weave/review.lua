@@ -85,7 +85,7 @@ end
 function M.timeline(s)
   local rows = vim.list_slice(s.marks)
   for _, e in ipairs(s.journal.events) do
-    if e.seq > s.start.seq and (e.kind ~= "git" or s.include_git) then rows[#rows + 1] = e end
+    if e.seq > s.start.seq and (e.kind ~= "git" or s.include_git or e == s.selected) then rows[#rows + 1] = e end
   end
   table.sort(rows, function(a, b)
     if a.seq == b.seq then return a.label < b.label end

@@ -109,6 +109,8 @@ local function sidebar(_, props)
     label("Workspace review", "Title"),
     label("Session " .. v.owner_name, "Directory", v.can_switch and v.choose_session or nil),
     label("Compare from… " .. v.state.selected.label, "Special", v.choose_point),
+    label("Checkpoint now", "Special", v.checkpoint),
+    label("Name selected point…", "Special", v.name_point),
     label("Refresh", "Special", v.refresh),
     { comp = ui.checkbox, props = {
       label = "Include Git changes", checked = v.state.include_git, on_toggle = v.toggle_git,
@@ -202,7 +204,20 @@ function M.open(state)
   end
   function v.choose_base(repo) return Picker.commits(v, repo) end
   function v.choose_session() return Picker.sessions(v) end
-  function v.choose_point() return Picker.timeline(v) end
+  function v.choose_point() return require("weave.view.review_timeline").open(v) end
+  function v.checkpoint()
+    if state.closed then return end
+    Review.checkpoint(state)
+    v.refresh()
+  end
+  function v.name_point()
+    local selected = state.selected
+    vim.ui.input({ prompt = "Checkpoint name: " }, function(name)
+      if v.released or state.closed or selected ~= state.selected or not name or vim.trim(name) == "" then return end
+      Review.bookmark(state, vim.trim(name))
+      v.refresh()
+    end)
+  end
   local ok, err = pcall(function()
     v.detail = mount.buffer(detail, { rows = {} }, { winid = right, mode = "scroll", on_unmount = cleanup })
     v.list = mount.buffer(sidebar, { view = v }, { winid = left, mode = "scroll", on_unmount = cleanup })
