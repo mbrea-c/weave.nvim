@@ -72,7 +72,7 @@ describe("overview terminal rendering", function()
     for i, footer in ipairs(result.footers) do
       local first = footer:find("[ Overview ]", 1, true)
       if not first then error("footer " .. i .. ": " .. vim.inspect(result)) end
-      assert.equal(math.floor((26 - 12) / 2), vim.api.nvim_strwidth(footer:sub(1, first - 1)))
+      assert.equal(2 + math.floor((26 - 3 - 12) / 2), vim.api.nvim_strwidth(footer:sub(1, first - 1)))
     end
     assert.is_true(result.scrollable)
     assert.equal("Permissions", result.permissions)

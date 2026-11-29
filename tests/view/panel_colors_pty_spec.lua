@@ -1,7 +1,7 @@
 local termdraw = require("fibrous.bench.termdraw")
 
 describe("panel colors in the TUI", function()
-  it("paints the borderless sidebar from its first row to the footer", function()
+  it("draws the sidebar divider on the shared panel background through the footer", function()
     local root = vim.fn.getcwd()
     local result = vim.fn.tempname()
     termdraw.drive({
@@ -19,15 +19,16 @@ describe("panel colors in the TUI", function()
           local height = vim.api.nvim_win_get_height(panel.winid)
           local right = top[2] + vim.api.nvim_win_get_width(panel.winid) - 1
           local left = right - panel.sidebar_width + 1
-          local sidebar = vim.api.nvim_get_hl(0, { name = "WeaveSidebarSurface", link = false }).bg
-          local sample = { sidebar = sidebar,
-            panel = vim.api.nvim_get_hl(0, { name = "WeavePanelSurface", link = false }).bg }
+          -- Grid 1 is the dock canvas beneath the transcript and beside the divider.
+          local sample = { panel = vim.api.nvim__inspect_cell(1, top[1], left - 1)[2].background }
           for row = top[1], top[1] + height - 1 do
             local glyph, style = unpack(vim.api.nvim__inspect_cell(1, row, left))
-            if glyph ~= " " or style.background ~= sidebar then sample.bad_edge = row; break end
+            if glyph ~= "│" or style.background ~= sample.panel then
+              sample.bad_edge = { row = row, glyph = glyph, bg = style.background, expected = sample.panel }
+              break
+            end
           end
-          -- The Session heading combines its own text color with the column fill.
-          sample.heading = vim.api.nvim__inspect_cell(1, top[1], left + 1)[2].background
+          sample.heading = vim.api.nvim__inspect_cell(1, top[1], left + 2)[2].background
           sample.footer_padding = vim.api.nvim__inspect_cell(1, top[1] + height - 1, right)[2].background
           vim.fn.writefile({ vim.json.encode(sample) }, %q, "a")
         end
@@ -42,11 +43,10 @@ describe("panel colors in the TUI", function()
     vim.fn.delete(result)
     assert.equal(2, #samples)
     for _, sample in ipairs(samples) do
-      assert.is_not_nil(sample.sidebar)
-      assert.is_true(sample.sidebar ~= sample.panel)
+      assert.is_not_nil(sample.panel)
       assert.is_nil(sample.bad_edge)
-      assert.equal(sample.sidebar, sample.heading)
-      assert.equal(sample.sidebar, sample.footer_padding)
+      assert.equal(sample.panel, sample.heading)
+      assert.equal(sample.panel, sample.footer_padding)
     end
   end)
 

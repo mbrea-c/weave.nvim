@@ -25,7 +25,7 @@ for status, palette in pairs(M.PROMPT_ACTIVE) do
 end
 M.PROMPT_APPROVAL_HL = "WeavePromptApproval"
 M.PROMPT_TITLE_HL = "WeavePromptTitle"
-M.SIDEBAR_HL = "WeaveSidebarSurface"
+M.DIVIDER_HL = "WeavePanelDivider"
 
 --- Set the window's surface while preserving unrelated window highlights.
 --- @param win integer
@@ -176,6 +176,7 @@ end
 local function define_panel_highlights()
   vim.api.nvim_set_hl(0, M.PANEL_HL, { link = "NormalFloat", default = true })
   vim.api.nvim_set_hl(0, M.PROMPT_HL, { link = "Pmenu", default = true })
+  vim.api.nvim_set_hl(0, M.DIVIDER_HL, { link = "FibrousBorder", default = true })
   vim.api.nvim_set_hl(0, M.USER_MARKER_HL, { link = "FibrousTitle", default = true })
   local normal = global_highlight("Normal")
   local panel = global_highlight(M.PANEL_HL)
@@ -191,11 +192,6 @@ local function define_panel_highlights()
   vim.api.nvim_set_hl(0, M.PROMPT_FOCUSED_HL, { bg = blend(bg, fg, 0.10), fg = fg, default = true })
   local dark = vim.o.background == "dark"
   local panel_bg = normal.bg or (dark and 0x181818 or 0xf6f6f6)
-  local sidebar_cterm = dark and 236 or 252
-  if sidebar_cterm == (panel.ctermbg or normal.ctermbg) then sidebar_cterm = dark and 237 or 251 end
-  vim.api.nvim_set_hl(0, M.SIDEBAR_HL, {
-    bg = blend(panel_bg, normal.fg or fg, 0.07), ctermbg = sidebar_cterm, default = true,
-  })
   local focused = global_highlight(M.PROMPT_FOCUSED_HL)
   local header_bg = blend(panel_bg, bg, 0.5)
   if header_bg == panel_bg or header_bg == bg or header_bg == focused.bg then

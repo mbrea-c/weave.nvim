@@ -53,8 +53,9 @@ describe("sidebar overview", function()
       local first, last = line:find("[ Overview ]", 1, true)
       assert.is_not_nil(first)
       local cell = vim.api.nvim_strwidth(line:sub(1, first - 1))
-      assert.equal(math.floor((width - 12) / 2), cell)
-      assert.equal(" ", line:sub(1, 1), "the sidebar starts with padding")
+      -- The divider and two padding cells leave width - 3 cells for the footer.
+      assert.equal(2 + math.floor((width - 3 - 12) / 2), cell)
+      assert.truthy(vim.startswith(line, "│"), "the sidebar starts with its divider")
       local function has_highlight(group)
         for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(app.bufnr, -1, 0, -1, { details = true })) do
           if mark[2] == 1 and mark[4].hl_group == group
