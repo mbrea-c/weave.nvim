@@ -7,7 +7,8 @@ local labels = {
   generating = "Generating", awaiting = "Needs approval",
 }
 
-local star = { "✧", "✦", "✶", "✹", "✶", "✦" }
+-- Each step changes the silhouette within one terminal cell.
+local star = { "∙", "∘", "⋄", "✧", "✦", "✧", "⋄", "∘" }
 
 local function PromptActivity(ctx, props)
   local status = props.status

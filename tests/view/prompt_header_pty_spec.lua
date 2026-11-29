@@ -9,6 +9,7 @@ describe("the draft header in a real terminal", function()
       init = ([[
         vim.o.background = "dark"
         vim.o.termguicolors = true
+        vim.api.nvim_set_hl(0, "NormalFloat", { fg = 0x64dada, bg = 0x232631 })
         vim.api.nvim__inspect_cell(1, 0, 0) -- enable highlight inspection before the first panel redraw
         require("weave").setup({})
         local client = { state = "connected" }
@@ -59,10 +60,19 @@ describe("the draft header in a real terminal", function()
                 if surface == other then sample.matching_surface = group end
               end
               if check_motion then
-                sample.moved = vim.wait(650, function()
+                local glyphs = {}
+                vim.wait(2900, function()
                   vim.cmd.redraw()
-                  return cells(x - 2, 1) ~= sample.glyph and cells(x, #label) == label
-                end, 40)
+                  local glyph = cells(x - 2, 1)
+                  if glyph ~= glyphs[#glyphs] then glyphs[#glyphs + 1] = glyph end
+                  for col = x, x + #label - 1 do
+                    local fg = vim.api.nvim__inspect_cell(1, y - 1, col - 1)[2].foreground or 0
+                    local r, g, b = bit.rshift(fg, 16), bit.band(bit.rshift(fg, 8), 255), bit.band(fg, 255)
+                    if r < math.max(g, b) + 50 then sample.off_red = fg end
+                  end
+                  return table.concat(glyphs):find("∙∘⋄✧✦✧⋄∘∙", 1, true) ~= nil
+                end, 25)
+                sample.cycle = table.concat(glyphs)
               end
               vim.fn.writefile({ vim.json.encode(sample) }, %q, "a")
               return
@@ -88,7 +98,7 @@ describe("the draft header in a real terminal", function()
         { lua = "capture('Waiting'); blur()", wait_ms = 140 },
         { lua = "capture('Waiting'); submit()", wait_ms = 140 },
         { lua = "capture('Thinking'); generate()", wait_ms = 160 },
-        { lua = "capture('Generating', true)", wait_ms = 1000 },
+        { lua = "capture('Generating', true)", wait_ms = 3200 },
         { lua = "capture('Generating'); approval()", wait_ms = 140 },
         { lua = "capture('Needs approval')", wait_ms = 250 },
         { lua = "capture('Needs approval'); finish()", wait_ms = 150 },
@@ -114,7 +124,8 @@ describe("the draft header in a real terminal", function()
     assert.equal(0xf57777, first.glyph_fg)
     assert.equal("✧", waiting.glyph)
     assert.equal("!", approval.glyph)
-    assert.is_true(first.moved)
+    assert.is_nil(first.off_red)
+    assert.truthy(first.cycle:find("∙∘⋄✧✦✧⋄∘∙", 1, true), first.cycle)
 
     local seen = {}
     for _, sample in ipairs({ busy, waiting, blurred, thinking, first, approval }) do

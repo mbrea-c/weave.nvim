@@ -142,7 +142,8 @@ The panel is **one docked pane** with three regions:
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
   left and the permission preset and pending feedback on the right. A one-cell
-  star pulses beside the shimmering activity word. By default, `Busy` is violet,
+  dot grows into a filled star and shrinks back beside the status word. The
+  word shimmers in its own color throughout the cycle. By default, `Busy` is violet,
   `Thinking` yellow, and `Generating` red. The star rests at `✧ Waiting` in
   muted blue, with a stronger blue when the draft has focus. A steady amber `! Needs approval`
   marks a pending request.
@@ -174,7 +175,7 @@ A colorscheme can set `WeavePanelSurface` for the dock and transcript and
 `WeavePanelDivider` for the sidebar divider. `WeavePromptHeaderSurface` sets the
 background across the activity, permission preset, and feedback count. The draft
 uses `WeavePromptSurface` when focus is elsewhere and `WeavePromptFocusedSurface`
-while editing. The glyph and status word share a highlight. Set `WeavePromptWaiting` and
+while editing. The glyph and status word share a base color. Set `WeavePromptWaiting` and
 `WeavePromptWaitingFocused` for idle, `WeavePromptBusy` for startup,
 `WeavePromptThinking` for reasoning, `WeavePromptActivity` for generation,
 and `WeavePromptApproval` for a pending request. The shimmer shades run from

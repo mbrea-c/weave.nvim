@@ -223,7 +223,8 @@ local function define_panel_highlights()
     local activity = global_highlight(palette.hl)
     for i, group in ipairs(palette.shimmer) do
       vim.api.nvim_set_hl(0, group, {
-        fg = blend(activity.fg or base, normal.fg or fg, 0.55 * i / #palette.shimmer),
+        -- Vary brightness within the status hue, even on a tinted panel.
+        fg = blend(activity.fg or base, dark and 0xffffff or 0x000000, 0.22 * i / #palette.shimmer),
         ctermfg = activity.ctermfg, cterm = { bold = i >= 4 }, default = true,
       })
     end
