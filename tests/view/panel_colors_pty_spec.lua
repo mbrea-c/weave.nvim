@@ -23,7 +23,7 @@ describe("panel colors in the TUI", function()
           local sample = { panel = vim.api.nvim__inspect_cell(1, top[1], left - 1)[2].background }
           for row = top[1], top[1] + height - 1 do
             local glyph, style = unpack(vim.api.nvim__inspect_cell(1, row, left))
-            if glyph ~= "│" or style.background ~= sample.panel then
+            if glyph ~= "╎" or style.background ~= sample.panel then
               sample.bad_edge = { row = row, glyph = glyph, bg = style.background, expected = sample.panel }
               break
             end
