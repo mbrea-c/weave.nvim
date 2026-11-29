@@ -124,6 +124,7 @@ local ConfigDefault = {
     -- transcript entries (fibrous on_key routing)
     peek = "K",
     toggle_tool_call = "za",
+    review_edit = "o",
     -- weave's floating windows (modals, peek, the full task list)
     close_float = "q",
   },

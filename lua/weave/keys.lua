@@ -23,7 +23,7 @@ local M = {}
 
 --- @class weave.keys.Action
 --- @field name string the Config.keys field
---- @field scope "panel"|"prompt"|"transcript"|"float"
+--- @field scope "panel"|"prompt"|"transcript"|"review"|"float"
 --- @field desc string keymap description ("weave: " is prefixed)
 
 --- Where an action's keys are bound (each with its default modes):
@@ -31,12 +31,13 @@ local M = {}
 ---   prompt     the prompt input buffer; n + i
 ---   transcript entries in the transcript, via fibrous on_key routing; n
 ---   float      weave's floating windows (modals, peek, task list); n
-M.SCOPES = { panel = true, prompt = true, transcript = true, float = true }
+M.SCOPES = { panel = true, prompt = true, transcript = true, review = true, float = true }
 
 local SCOPE_MODES = {
   panel = { "n" },
   prompt = { "n", "i" },
   transcript = { "n" },
+  review = { "n" },
   float = { "n" },
 }
 
@@ -73,6 +74,8 @@ M.ACTIONS = {
   { name = "peek", scope = "transcript", desc = "peek raw source" },
   -- Entry-wide folding, independent of disclosure activation (<CR>/click).
   { name = "toggle_tool_call", scope = "transcript", desc = "toggle tool call" },
+
+  { name = "review_edit", scope = "review", desc = "open the working file at this change" },
 
   -- weave's floating windows (session modal/details, peek, full task list)
   { name = "close_float", scope = "float", desc = "close window" },

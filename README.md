@@ -231,6 +231,7 @@ field in the `keys` config table, so any of them can be rebound or disabled
 | `;;1` … `;;9` | `permission_prefix` + digit | Answer a permission request with option N |
 | `;;r` | `restore_session` | Restore a saved session in place |
 | `;;s` | `sessions` | Open the session modal (also `:Weave sessions`) |
+| `o` | `review_edit` | In workspace review, open the working file at the selected change |
 | `q` | `close_float` | Close a Weave floating window (modals, peek, the full task list) |
 | `<leader>w` | Fibrous widget mode | Widget navigation starts on. Toggle it across Fibrous views from any focused Fibrous window. With the transcript focused, `j` and `k` scroll between messages, tool calls, and visible controls. `h` and `l` move between targets to either side. The prompt keeps its editing keys. |
 
@@ -552,6 +553,12 @@ uses the file’s Tree-sitter parser for syntax colors. Use `<C-w>l` to enter th
 diff, `<C-w>h` to return, `r` to refresh, and `q` to close.
 The displayed revision stays fixed while you read. Widget mode navigates files
 and hunk headers. Use Visual mode or toggle widget mode off for individual lines.
+
+Press `o` on a hunk header to edit its first change in the tab you came from.
+On an added or context line, `o` opens that line. On a removed line it opens
+the position where the deletion happened. You can also press `o` on a filename
+to edit its first change. A deleted file with no working copy stays in review.
+Switch tabs normally to return and press `r` to include your edits.
 
 The sidebar names the conversation that receives your feedback. With multiple
 sessions open, select the name to open or focus another session's review tab.

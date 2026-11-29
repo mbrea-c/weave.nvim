@@ -6,6 +6,8 @@ local Snippet = require("fibrous.doc.snippet")
 local Review = require("weave.review")
 local Registry = require("weave.registry")
 local Picker = require("weave.view.review_picker")
+local Source = require("weave.view.review_source")
+local Keys = require("weave.keys")
 local M = {}
 local by_buffer, by_tab = {}, {}
 
@@ -14,7 +16,8 @@ function M.current()
 end
 
 local function label(text, hl, press)
-  return { comp = ui.label, props = { text = text, style = { text_hl = hl },
+  -- Keep each heading on one canvas row, including paths and checkpoint names with newlines.
+  return { comp = ui.label, props = { text = vim.fn.strtrans(text), style = { text_hl = hl },
     role = press and "button", on_press = press } }
 end
 
@@ -116,6 +119,7 @@ local function sidebar(_, props)
       label = "Include Git changes", checked = v.state.include_git, on_toggle = v.toggle_git,
     } },
   }
+  v.file_at_row = {}
   local groups, repos = file_groups(v), {}
   for _, repo in ipairs(v.result.repos) do
     repos[repo.name] = repo
@@ -132,17 +136,21 @@ local function sidebar(_, props)
     for _, path in ipairs(groups[name]) do
       local short = name == "." and path or path:sub(#name + 2)
       children[#children + 1] = file_row(v, path, short)
+      v.file_at_row[#children] = path
     end
   end
   return { comp = ui.col, children = children }
 end
 
 function M.open(state)
+  local current = M.current()
+  local source_tab = current and current.source_tab or vim.api.nvim_get_current_tabpage()
   if state.view and vim.api.nvim_tabpage_is_valid(state.view.tab) then
+    state.view.source_tab = source_tab
     vim.api.nvim_set_current_tabpage(state.view.tab)
     return state.view
   end
-  local v = { state = state, result = Review.refresh(state), rows = {} }
+  local v = { state = state, result = Review.refresh(state), rows = {}, source_tab = source_tab }
   local function session_label()
     local name = Review.session_name(state.entry)
     local can_switch = #Registry.list() > (state.entry and not state.closed and 1 or 0)
@@ -230,6 +238,21 @@ function M.open(state)
       vim.keymap.set("n", "q", v.close, { buffer = pane.bufnr, desc = "Close workspace review" })
       vim.keymap.set("n", "r", v.refresh, { buffer = pane.bufnr, desc = "Refresh workspace review" })
     end
+    Keys.map(v.list.bufnr, "review_edit", function()
+      local path = v.file_at_row[vim.api.nvim_win_get_cursor(v.list.winid)[1]]
+      if path then
+        if v.path ~= path then v.select(path) end
+        Source.open(v, v.result.files[path], v.rows[1].edit_line or 1)
+      end
+    end)
+    Keys.map(v.detail.bufnr, "review_edit", function()
+      local index = math.max(1, vim.api.nvim_win_get_cursor(v.detail.winid)[1] - 1)
+      local row = v.rows[index]
+      if row then
+        local header = v.rows[row.header]
+        Source.open(v, v.result.files[v.path], row.new or row.edit_line or (header and header.edit_line) or 1)
+      end
+    end)
     vim.keymap.set("n", "c", comment, { buffer = v.detail.bufnr, desc = "Comment on diff" })
     vim.keymap.set("x", "c", function() require("weave.feedback").comment_selection() end,
       { buffer = v.detail.bufnr, desc = "Comment on selected diff lines" })

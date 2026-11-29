@@ -372,11 +372,15 @@ function M.rows(file)
       row.new, row.actor = new, added[new] and added[new].actor or "unknown"
       new = new + 1
     elseif vim.startswith(text, "-") then
-      row.old, row.actor = old, removed[old] or "unknown"
+      row.old, row.actor, row.edit_line = old, removed[old] or "unknown", math.max(new, 1)
       old = old + 1
     elseif vim.startswith(text, " ") then
       row.old, row.new = old, new
       old, new = old + 1, new + 1
+    end
+    if row.actor and not rows[header].edit_line then
+      -- Widget mode lands on the header. Skip leading context on the way to the editor.
+      rows[header].edit_line = row.new or row.edit_line
     end
     row.header = header
     rows[#rows + 1] = row

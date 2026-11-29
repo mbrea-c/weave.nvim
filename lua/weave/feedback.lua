@@ -171,8 +171,9 @@ end
 --- caller is typically a button inside a float, and retargeting weave's own
 --- transcript pane at a source file would be worse than not moving at all.
 --- @param bufnr integer|nil
+--- @param tab? integer
 --- @return integer|nil winid
-function M._target_win(bufnr)
+function M._target_win(bufnr, tab)
   local function ordinary(win)
     if vim.api.nvim_win_get_config(win).relative ~= "" then
       return false
@@ -180,7 +181,7 @@ function M._target_win(bufnr)
     return vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
   end
 
-  local wins = vim.api.nvim_tabpage_list_wins(0)
+  local wins = vim.api.nvim_tabpage_list_wins(tab or 0)
   if bufnr then
     for _, win in ipairs(wins) do
       if ordinary(win) and vim.api.nvim_win_get_buf(win) == bufnr then
@@ -188,7 +189,7 @@ function M._target_win(bufnr)
       end
     end
   end
-  local cur = vim.api.nvim_get_current_win()
+  local cur = vim.api.nvim_tabpage_get_win(tab or 0)
   if ordinary(cur) then
     return cur
   end
