@@ -73,7 +73,7 @@ local function Panel(_, props)
             -- padded line's trailing newline) can't drift the content right.
             -- The visibility model restores logical item + row on remeasurement.
             -- A second keyed reanchor would move the viewport again after paint.
-            props = { grow = 1, scroll_x = false, anchor = not props.visibility,
+            props = { grow = 1, scroll_x = false, widget_mode_opaque = true, anchor = not props.visibility,
               on_create = props.on_transcript_create },
             children = {
               { comp = Transcript, props = { store = props.store, prefs = props.prefs, visibility = props.visibility } },

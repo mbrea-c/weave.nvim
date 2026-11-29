@@ -128,8 +128,9 @@ The panel is **one docked pane** with three regions:
 - **Transcript** — the conversation: your messages, streamed markdown replies,
   thinking blocks, tool calls (with inline diff previews — syntax highlighted
   under the add/delete colours, language inferred from the file, an old│new
-  line-number gutter), and permission requests. It scrolls independently. It's a fibrous *container*: `<CR>` steps
-  into it, `h/j/k/l` at its edges step back out, `<C-d>/<C-u>` page inside.
+  line-number gutter), and permission requests. In widget mode the transcript is one
+  stop on the panel. Press `<CR>` to enter, then use `j` and `k` to move between
+  messages and controls. `<C-d>` and `<C-u>` page inside. `<Esc>` returns to the panel.
   The **Last prompt** strip shows the prompt for the part of the conversation
   you are reading. It appears once the entire prompt scrolls past the top,
   even if older entries are hidden. While the top row is inside a prompt,
