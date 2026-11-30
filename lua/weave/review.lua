@@ -3,6 +3,7 @@ local Observe = require("weave.review.observe")
 local Config = require("weave.config")
 local Async = require("weave.review.async")
 local Ignore = require("weave.review.ignore")
+local GitIgnore = require("weave.review.gitignore")
 local M = {}
 local sessions, standalone = {}, {}
 local journals = setmetatable({}, { __mode = "v" })
@@ -36,6 +37,17 @@ end
 local function capture(j, req)
   local old = j.scan
   local scan = Workspace.scan(j.root, old, req, j.ignore)
+  local function omitted(path)
+    return scan.files[path] == nil and not scan.missing_tracked[path] and req.gitignore.ignored(path)
+  end
+  local removed, hidden_repos = {}, {}
+  for name in pairs(old.heads) do
+    if name ~= "." and scan.heads[name] == nil and req.gitignore.ignored(name, true) then hidden_repos[name] = true end
+  end
+  for path in pairs(j.paths) do
+    Async.slice()
+    if omitted(path) then removed[path] = true end
+  end
   if old.initialized then
     local objects = {}
     for path, a in pairs(old.files) do
@@ -48,7 +60,7 @@ local function capture(j, req)
     local changes = {}
     local function compare(path)
       local a, b = old.files[path], scan.files[path]
-      if req.protected[path] then return end
+      if req.protected[path] or omitted(path) then return end
       local unread_edit = a == Workspace.unavailable and b == a and old.disk[path] and scan.disk[path]
         and old.disk[path].signature ~= scan.disk[path].signature
       if unread_edit or not same(a, b) then
@@ -66,14 +78,29 @@ local function capture(j, req)
       if not req.protected[edit.path] then change(j, edit.path, edit.before, edit.after, "unknown", req.point) end
     end
     for name in pairs(vim.tbl_extend("force", old.heads, scan.heads)) do
-      if old.heads[name] ~= scan.heads[name] then
+      if not hidden_repos[name] and old.heads[name] ~= scan.heads[name] then
         local id = scan.heads[name]
         local label = ("Git %s  %s"):format(name, id and id:sub(1, 10) or "(no HEAD)")
-        j.events[#j.events + 1] = { seq = req.point.seq, time = req.point.time, kind = "git", label = label }
+        j.events[#j.events + 1] = { seq = req.point.seq, time = req.point.time, kind = "git", label = label, repo = name }
       end
     end
   end
-  for path, recorded in pairs(req.protected) do scan.files[path] = recorded.value end
+  for path, recorded in pairs(req.protected) do
+    scan.files[path], removed[path] = recorded.value, nil
+  end
+  -- A file leaving review because of a new rule should also leave the timeline.
+  if next(removed) or next(hidden_repos) then
+    for path in pairs(removed) do j.paths[path] = nil end
+    local function visible(event) return not (removed[event.path] or hidden_repos[event.repo]) end
+    j.events = vim.tbl_filter(visible, j.events)
+    for owner in pairs(j.owners) do
+      local selected = owner.selected
+      if selected and not visible(selected) then
+        local mark = { kind = "checkpoint", label = "Selected checkpoint", seq = selected.seq, time = selected.time }
+        owner.selected, owner.marks[#owner.marks + 1] = mark, mark
+      end
+    end
+  end
   j.scan = scan
 end
 
@@ -97,10 +124,13 @@ local function process(j)
 end
 
 local function request(j)
+  local views = {}
+  Observe.refresh(views)
   Observe.flush()
   local sec, usec = vim.uv.gettimeofday()
   local req = { point = point(j, nil, "scan"), at = { sec = sec, nsec = usec * 1000 }, protected = {}, waiters = {} }
-  req.buffers, j.buffer_cache = Workspace.buffers(j.root, j.ignore, j.buffer_cache)
+  req.buffers, j.buffer_cache = Workspace.buffers(j.root, j.ignore, j.buffer_cache, views[j] or j.gitignore.view())
+  req.gitignore = j.gitignore.view(true)
   j.queue[#j.queue + 1] = req
   if #j.queue == 1 then vim.schedule(function() process(j) end) end
   return req
@@ -120,7 +150,7 @@ end
 
 local function start(s)
   local j = journals[s.root] or { root = s.root, seq = 0, paths = {}, events = {}, queue = {}, buffer_cache = {},
-    ignore = Ignore.new(s.root, Config.review.ignore), scan = { files = {}, disk = {}, heads = {} },
+    ignore = Ignore.new(s.root, Config.review.ignore), gitignore = GitIgnore.new(s.root), scan = { files = {}, disk = {}, heads = {} },
     owners = setmetatable({}, { __mode = "k" }) }
   journals[s.root], s.journal, j.owners[s] = j, j, true
   request(j)
@@ -130,7 +160,7 @@ local function start(s)
 end
 
 local function state(root)
-  return { root = vim.fs.normalize(root), refs = {}, include_git = Config.review.include_git }
+  return { root = vim.fs.normalize(vim.fn.fnamemodify(root, ":p")), refs = {}, include_git = Config.review.include_git }
 end
 
 function M.new(root)
@@ -182,9 +212,17 @@ local function joined(value)
   return #value > 0 and table.concat(value, "\n") .. "\n" or ""
 end
 
-local function record(j, abs, before, after, actor)
+local function review_path(j, abs, views)
   local path = vim.fs.relpath(j.root, abs)
   if not path or j.ignore.ignores(path) then return end
+  local view = views and views[j] or j.gitignore.view()
+  if views then views[j] = view end
+  if not view.ignored_file(path) then return path end
+end
+
+local function record(j, abs, before, after, actor)
+  local path = review_path(j, abs)
+  if not path then return end
   local active = j.queue[1]
   local previous = j.scan.files[path]
   local recorded = active and active.protected[path]
@@ -279,10 +317,9 @@ function M.for_session(entry)
   return s
 end
 
-local function eligible(path)
-  for root, j in pairs(journals) do
-    local relative = vim.fs.relpath(root, path)
-    if relative and not j.ignore.ignores(relative) then return true end
+local function eligible(path, views)
+  for _, j in pairs(journals) do
+    if review_path(j, path, views) then return true end
   end
   return false
 end

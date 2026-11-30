@@ -46,13 +46,13 @@ function M.unchanged(abs, cached)
   return stat and cached and signature(stat) == cached.signature
 end
 
-function M.buffers(root, ignore, cache)
+function M.buffers(root, ignore, cache, gitignore)
   local buffers, retained = {}, {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" and vim.bo[buf].modified then
       local abs = vim.api.nvim_buf_get_name(buf)
       local path = abs ~= "" and vim.fs.relpath(root, abs)
-      if path and not ignore.ignores(path) then
+      if path and not ignore.ignores(path) and not gitignore.ignored_file(path) then
         local tick = vim.api.nvim_buf_get_changedtick(buf)
         local format, eol = vim.bo[buf].fileformat, vim.bo[buf].endofline
         local slot = cache[buf]
@@ -66,13 +66,25 @@ function M.buffers(root, ignore, cache)
   return buffers, retained
 end
 
-local function files_under(root, ignore)
+local function files_under(root, ignore, dirs, outside)
   local rg = assert(require("weave.tools.search").rg_path(), "Workspace checkpoints require ripgrep")
-  local cmd = { rg, "--files", "--null", "--hidden", "--no-require-git", "--glob", "!.git", "--glob", "!**/.git/**" }
+  local cmd = { rg, "--files", "--null", "--hidden", "--glob", "!.git", "--glob", "!**/.git/**" }
+  local patterns = vim.list_slice(ignore.patterns)
+  if #dirs == 0 then
+    vim.list_extend(cmd, { "--no-require-git", "--no-ignore-parent" })
+  else
+    -- rg's Git-aware walk resets .gitignore at repository boundaries. Supply
+    -- the directories Weave pruned in the non-Git portion of a mixed workspace.
+    for _, dir in ipairs(outside) do
+      local pattern = "/" .. dir:gsub("([\\*?%[%]{} ])", "\\%1")
+      if pattern:find("[\r\n]") then vim.list_extend(cmd, { "--glob", "!" .. pattern })
+      else patterns[#patterns + 1] = pattern .. "/" end
+    end
+  end
   local temp
-  if #ignore.patterns > 0 then
+  if #patterns > 0 then
     temp = vim.fn.tempname()
-    assert(vim.fn.writefile(ignore.patterns, temp) == 0, "Cannot write review ignore patterns")
+    assert(vim.fn.writefile(patterns, temp) == 0, "Cannot write review ignore patterns")
     vim.list_extend(cmd, { "--ignore-file", temp })
   end
   local ok, proc = pcall(Async.system, cmd, { cwd = root })
@@ -91,9 +103,10 @@ end
 
 function M.scan(root, old, req, ignore)
   local Git = require("weave.review.git")
-  local dirs, excludes = Git.discover(root, ignore)
+  local gitignore = req.gitignore
+  local dirs, excludes, outside = Git.discover(root, ignore, gitignore)
   local files, heads, racy_index = Git.index(root, dirs, excludes, ignore, old.files, function(st) return recent(st, req.at) end)
-  local disk, buffers, bytes = {}, {}, 0
+  local disk, buffers, missing_tracked, bytes = {}, {}, {}, 0
   local function defer(path, stat)
     files[path], disk[path] = old.files[path], old.disk[path]
     -- An existing file overwritten before the first observation has no preimage.
@@ -104,11 +117,15 @@ function M.scan(root, old, req, ignore)
   local function capture(path, tracked)
     local abs = root .. "/" .. path
     local st = Async.fs("fs_lstat", abs)
-    if not st then files[path] = nil; return end
+    if not st then
+      if tracked and gitignore.ignored(path) then missing_tracked[path] = true end
+      files[path] = nil
+      return
+    end
     if recent(st, req.at) then defer(path, st); return end
     if st.type ~= "file" or st.size > M.file_limit then files[path] = false; return end
     local stamp, cached = signature(st), old.disk[path]
-    if cached and cached.signature == stamp and not (tracked and cached.value == M.unavailable) then
+    if cached and cached.tracked == tracked and cached.signature == stamp and not (tracked and cached.value == M.unavailable) then
       disk[path], files[path] = cached, cached.value
       return
     end
@@ -128,13 +145,13 @@ function M.scan(root, old, req, ignore)
       if not after or signature(after) ~= stamp then defer(path, st); return end
       value = not data:find("\0", 1, true) and data or false
     end
-    disk[path], files[path] = { signature = stamp, value = value }, value
+    disk[path], files[path] = { signature = stamp, value = value, tracked = tracked }, value
   end
   -- Keep the index until untracked discovery finishes, including tracked deletions.
-  local listing = files_under(root, ignore)
+  local listing = files_under(root, ignore, dirs, outside)
   for path in listing:gmatch("[^%z]+") do
     Async.slice()
-    if files[path] == nil and not ignore.ignores(path) then capture(path, false) end
+    if files[path] == nil and not ignore.ignores(path) and not gitignore.ignored(path) then capture(path, false) end
   end
   for path, value in pairs(files) do
     Async.slice()
@@ -156,15 +173,30 @@ function M.scan(root, old, req, ignore)
     end
     return parents[dir]
   end
-  for path in pairs(old.files) do
+  for path, value in pairs(old.files) do
     Async.slice()
-    if files[path] == nil and directory_changed(vim.fs.dirname(root .. "/" .. path)) then defer(path) end
+    if files[path] == nil then
+      local abs = vim.fs.joinpath(root, path)
+      if gitignore.ignored(path) then
+        -- A staged deletion drops out of the index. Keep the deletion when
+        -- the previous version was tracked, even under an ignore pattern.
+        local was_tracked = type(value) == "table" and value.oid or old.disk[path] and old.disk[path].tracked
+        if was_tracked and not Async.fs("fs_lstat", abs) then missing_tracked[path] = true end
+      elseif directory_changed(vim.fs.dirname(abs)) then defer(path) end
+    end
+  end
+  for path in pairs(old.missing_tracked or {}) do
+    Async.slice()
+    if files[path] == nil and not missing_tracked[path] and gitignore.ignored(path)
+        and not Async.fs("fs_lstat", vim.fs.joinpath(root, path)) then missing_tracked[path] = true end
   end
   for path, value in pairs(req.buffers) do
-    files[path], buffers[path] = value, true
+    if files[path] ~= nil or missing_tracked[path] or not gitignore.ignored(path) then
+      files[path], buffers[path] = value, true
+    end
   end
   return { files = files, disk = disk, buffers = buffers, dirs = dirs, excludes = excludes, heads = heads,
-    untracked_bytes = bytes, initialized = true }
+    missing_tracked = missing_tracked, untracked_bytes = bytes, initialized = true }
 end
 
 return M

@@ -70,39 +70,53 @@ local function applies(root, match)
   end
 end
 
+-- Compile one ignore file. Callers supply paths relative to its directory.
+function M.compile(lines)
+  local patterns = {}
+  for _, line in ipairs(lines) do
+    local pat = line
+    while pat:sub(-1) == " " and pat:sub(-2) ~= "\\ " do pat = pat:sub(1, -2) end
+    if pat ~= "" and pat:sub(1, 1) ~= "#" then
+      local omit = pat:sub(1, 1) ~= "!"
+      if not omit then pat = pat:sub(2) end
+      local directory = pat:sub(-1) == "/"
+      if directory then pat = pat:sub(1, -2) end
+      local anchored = pat:find("/", 1, true) ~= nil
+      if pat:sub(1, 1) == "/" then pat = pat:sub(2) end
+      if pat ~= "" then
+        patterns[#patterns + 1] = { re = regex(pat), anchored = anchored, directory = directory, omit = omit }
+      end
+    end
+  end
+  return patterns
+end
+
+-- nil means this file has no opinion. A negation explicitly includes the path.
+function M.match(patterns, path, directory)
+  local name = path:match("[^/]+$")
+  for i = #patterns, 1, -1 do
+    local p = patterns[i]
+    if (directory or not p.directory) and p.re:match_str(p.anchored and path or name) then return p.omit end
+  end
+end
+
 function M.new(root, rules)
-  local raw, patterns, dirs = {}, {}, { ["."] = false }
+  local raw, dirs = {}, { ["."] = false }
   for _, rule in ipairs(rules or {}) do
     if applies(root, rule.match) then
       for _, line in ipairs(rule.patterns) do
         assert(not line:find("[\r\n]"), "review.ignore expects one gitignore pattern per string")
         raw[#raw + 1] = line
-        local pat = line
-        while pat:sub(-1) == " " and pat:sub(-2) ~= "\\ " do pat = pat:sub(1, -2) end
-        if pat ~= "" and pat:sub(1, 1) ~= "#" then
-          local omit = pat:sub(1, 1) ~= "!"
-          if not omit then pat = pat:sub(2) end
-          local directory = pat:sub(-1) == "/"
-          if directory then pat = pat:sub(1, -2) end
-          local anchored = pat:find("/", 1, true) ~= nil
-          if pat:sub(1, 1) == "/" then pat = pat:sub(2) end
-          if pat ~= "" then
-            patterns[#patterns + 1] = { re = regex(pat), anchored = anchored, directory = directory, omit = omit }
-          end
-        end
       end
     end
   end
+  local patterns = M.compile(raw)
   local function ignores(path, directory)
     if #patterns == 0 then return false end
     if directory and dirs[path] ~= nil then return dirs[path] end
-    local parent, name = path:match("^(.*)/([^/]+)$")
+    local parent = path:match("^(.*)/[^/]+$")
     local omit = parent and ignores(parent, true) or false
-    if not omit then
-      for _, p in ipairs(patterns) do
-        if (directory or not p.directory) and p.re:match_str(p.anchored and path or name or path) then omit = p.omit end
-      end
-    end
+    if not omit then omit = M.match(patterns, path, directory) or false end
     if directory then dirs[path] = omit end
     return omit
   end

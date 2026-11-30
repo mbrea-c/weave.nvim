@@ -273,6 +273,222 @@ describe("workspace diff review", function()
     assert.is_true(ok, tostring(err))
   end)
 
+  it("skips gitignored repository trees while keeping tracked files and explicit repository roots", function()
+    local Review = require("weave.review")
+    local inner = root .. "/build/embedded"
+    write(inner .. "/source", { "inner" })
+    write(root .. "/build/tracked", { "base" })
+    local function git(dir, ...)
+      local argv = { "git", "-C", dir }
+      vim.list_extend(argv, { ... })
+      assert.equal(0, vim.system(argv):wait().code)
+    end
+    git(root, "init", "-q")
+    git(root, "add", "build/tracked")
+    git(inner, "init", "-q")
+    git(inner, "add", "source")
+    write(root .. "/.gitignore", { "/build/" })
+    local Async = require("weave.review.async")
+    local fs, entered = Async.fs, false
+    Async.fs = function(op, path, ...)
+      if op == "fs_scandir" and path == root .. "/build" then entered = true end
+      return fs(op, path, ...)
+    end
+    local ok, state = pcall(Review.new, root)
+    Async.fs = fs
+    assert.is_true(ok, tostring(state))
+    assert.is_false(entered)
+    assert.same({ root }, state.journal.scan.dirs)
+    assert.is_nil(Review.before_write(inner .. "/source"))
+    local tracked = root .. "/build/tracked"
+    local finish = assert(Review.before_write(tracked))
+    write(tracked, { "updated" })
+    finish()
+    local result = Review.refresh(state)
+    assert.same({ "build/tracked" }, result.paths)
+    assert.equal("agent", result.files["build/tracked"].events[1].actor)
+    local child = Review.new(inner)
+    assert.same({ inner }, child.journal.scan.dirs)
+    local edit = assert(Review.before_write(inner .. "/source"))
+    write(inner .. "/source", { "changed" })
+    edit()
+    assert.same({ "source" }, Review.refresh(child).paths)
+    assert.same({ "build/tracked" }, Review.refresh(state).paths)
+  end)
+
+  it("uses nested gitignore rules for unsaved buffers and tool edits without a repository", function()
+    local Review = require("weave.review")
+    write(root .. "/.gitignore", { "*.log", "/out/" })
+    write(root .. "/app/.gitignore", { "!keep.log", "/local/" })
+    write(root .. "/app/drop.log", { "disk" })
+    local buf = vim.fn.bufadd(root .. "/app/drop.log")
+    vim.fn.bufload(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "draft" })
+    local state = Review.new(root)
+    assert.is_nil(state.journal.scan.buffers["app/drop.log"])
+    for _, path in ipairs({ "app/drop.log", "out/new", "app/local/new" }) do
+      assert.is_nil(Review.before_write(root .. "/" .. path))
+      Review.record(state, root .. "/" .. path, nil, { "edit" }, "you")
+      assert.is_nil(state.journal.paths[path])
+    end
+    local allowed = root .. "/app/keep.log"
+    local finish = assert(Review.before_write(allowed))
+    write(allowed, { "keep" })
+    finish()
+    assert.same({ "app/keep.log" }, Review.refresh(state).paths)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  it("applies saved gitignore changes to open buffers and avoids phantom deletions", function()
+    local Review = require("weave.review")
+    local path = root .. "/generated"
+    write(path, { "original" })
+    local state = Review.new(root)
+    local buf = vim.fn.bufadd(path)
+    vim.fn.bufload(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "mine" })
+    assert.truthy(Review.refresh(state).files.generated)
+    write(root .. "/.gitignore", { "/generated" })
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "ignored" })
+    assert.is_nil(Review.before_write(path, buf))
+    assert.is_nil(Review.refresh(state).files.generated)
+    assert.is_nil(state.journal.scan.files.generated)
+    write(root .. "/.gitignore", {})
+    assert.truthy(Review.before_write(path, buf))
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+
+  it("refreshes the tracked exception when Git force-adds or removes an ignored file", function()
+    local Review = require("weave.review")
+    local path = root .. "/generated"
+    write(path, { "original" })
+    write(root .. "/.gitignore", { "generated" })
+    local function git(...)
+      local args = { "git", "-C", root, "-c", "user.name=Review", "-c", "user.email=review@example.org" }
+      vim.list_extend(args, { ... })
+      assert.equal(0, vim.system(args):wait().code)
+    end
+    git("init", "-q")
+    local s = Review.new(root)
+    s.include_git = false
+    assert.is_nil(Review.before_write(path))
+    git("add", "-f", "generated")
+    git("commit", "-qm", "tracked")
+    assert.truthy(Review.before_write(path))
+    Review.checkpoint(s)
+    git("rm", "-q", "generated")
+    local result = Review.refresh(s)
+    assert.same({ "generated" }, result.paths)
+    assert.equal("original\n", result.files.generated.before)
+    assert.is_nil(Review.before_write(path))
+    write(path, { "untracked again" })
+    assert.is_nil(Review.refresh(s).files.generated)
+  end)
+
+  it("starts attributing edits in an already-open buffer when it becomes eligible", function()
+    local Review = require("weave.review")
+    write(root .. "/.gitignore", { "/output" })
+    write(root .. "/output", { "first" })
+    local buf = vim.fn.bufadd(root .. "/output")
+    vim.fn.bufload(buf)
+    local s = Review.new(root)
+    write(root .. "/.gitignore", {})
+    Review.checkpoint(s)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "mine" })
+    local f = Review.refresh(s).files.output
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.equal("you", f.events[#f.events].actor)
+  end)
+
+  it("checks the Git index in bulk for ignored buffers open at session start", function()
+    local Review = require("weave.review")
+    write(root .. "/.gitignore", { "*.log" })
+    assert.equal(0, vim.system({ "git", "-C", root, "init", "-q" }):wait().code)
+    local buffers = {}
+    for i = 1, 12 do
+      local path = root .. "/" .. i .. ".log"
+      write(path, { "disk" })
+      local buf = vim.fn.bufadd(path)
+      vim.fn.bufload(buf)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "draft" })
+      buffers[#buffers + 1] = buf
+    end
+    assert.equal(0, vim.system({ "git", "-C", root, "add", "-f", "1.log" }):wait().code)
+    local system, lookups = vim.system, 0
+    vim.system = function(argv, ...)
+      if vim.tbl_contains(argv, "ls-files") and not vim.tbl_contains(argv, "--stage") then lookups = lookups + 1 end
+      return system(argv, ...)
+    end
+    local ok, s = pcall(Review.new, root)
+    vim.system = system
+    for _, buf in ipairs(buffers) do vim.api.nvim_buf_delete(buf, { force = true }) end
+    assert.is_true(ok, tostring(s))
+    assert.same({ ["1.log"] = true }, s.journal.scan.buffers)
+    assert.is_true(lookups <= 1)
+  end)
+
+  it("honors ancestor rules for a workspace rooted inside a repository", function()
+    local Review = require("weave.review")
+    assert.equal(0, vim.system({ "git", "-C", root, "init", "-q" }):wait().code)
+    write(root .. "/.gitignore", { "/app/*.log" })
+    write(root .. "/app/nested/.gitignore", { "*.tmp", "!keep.tmp" })
+    local s = Review.new(root .. "/app")
+    assert.is_nil(Review.before_write(root .. "/app/drop.log"))
+    assert.is_nil(Review.before_write(root .. "/app/nested/drop.tmp"))
+    for _, path in ipairs({ "nested/file.log", "nested/keep.tmp" }) do
+      local finish = assert(Review.before_write(root .. "/app/" .. path))
+      write(root .. "/app/" .. path, { "ok" })
+      finish()
+    end
+    assert.same({ "nested/file.log", "nested/keep.tmp" }, Review.refresh(s).paths)
+  end)
+
+  it("removes a newly ignored nested repository from the timeline", function()
+    local Review = require("weave.review")
+    local dir = root .. "/vendor/lib"
+    write(dir .. "/file", { "start" })
+    local function git(...)
+      local args = { "git", "-C", dir, "-c", "user.name=Review", "-c", "user.email=review@example.org" }
+      vim.list_extend(args, { ... })
+      assert.equal(0, vim.system(args):wait().code)
+    end
+    git("init", "-q")
+    local state = Review.new(root)
+    git("add", "file")
+    git("commit", "-qm", "base")
+    Review.refresh(state)
+    local function has_git_event()
+      for _, event in ipairs(Review.timeline(state)) do if event.kind == "git" then return true end end
+      return false
+    end
+    assert.is_true(has_git_event())
+    for _, event in ipairs(Review.timeline(state)) do
+      if event.kind == "git" then Review.choose(state, event); break end
+    end
+    local seq = state.selected.seq
+    write(root .. "/.gitignore", { "/vendor/" })
+    assert.same({}, Review.refresh(state).repos)
+    assert.is_false(has_git_event())
+    assert.equal(seq, state.selected.seq)
+    assert.truthy(vim.tbl_contains(Review.timeline(state), state.selected))
+  end)
+
+  it("uses a reachable repository's own gitignore for both disk and direct edits", function()
+    local Review = require("weave.review")
+    write(root .. "/.gitignore", { "*.log" })
+    local dir = root .. "/component"
+    write(dir .. "/own.log", { "baseline" })
+    write(dir .. "/.gitignore", { "private" })
+    assert.equal(0, vim.system({ "git", "-C", dir, "init", "-q" }):wait().code)
+    local state = Review.new(root)
+    assert.equal("baseline\n", state.journal.scan.files["component/own.log"])
+    assert.is_nil(Review.before_write(dir .. "/private"))
+    local finish = assert(Review.before_write(dir .. "/own.log"))
+    write(dir .. "/own.log", { "edit" })
+    finish()
+    assert.equal("edit\n", Review.refresh(state).files["component/own.log"].after)
+  end)
+
   it("matches gitignore anchoring, globstars, classes, escapes and excluded parents", function()
     local patterns = { "/root.*", "**/temp[[:digit:]].?", "**/sub/**/build/", "!**/build/visible",
       "logs/*", "!logs/keep", [[\#literal]], [[bang\!]], [[trailing\ ]], "日本語", "# comment" }

@@ -50,27 +50,41 @@ local function default_ref(dir)
   if candidate and rev(dir, "refs/heads/" .. candidate) then return candidate end
 end
 
-function M.discover(root, ignore)
-  if vim.fn.executable("git") == 0 then return {}, {} end
-  local dirs, omitted = {}, {}
+function M.discover(root, ignore, gitignore)
+  if vim.fn.executable("git") == 0 then return {}, {}, {} end
+  local dirs, omitted, outside = {}, {}, {}
   local enclosing = git(root, "rev-parse", "--show-toplevel")
   if enclosing then dirs[root] = true end
   local pending = { "" }
   while #pending > 0 do
     local prefix = table.remove(pending)
-    local handle = Async.fs("fs_scandir", root .. "/" .. prefix)
+    local dir = prefix == "" and root or vim.fs.joinpath(root, prefix)
+    local handle = Async.fs("fs_scandir", dir)
+    local children, marker, has_rules = {}, false, false
     while handle do
       Async.slice()
       local name, kind = vim.uv.fs_scandir_next(handle)
       if not name then break end
-      local path = prefix == "" and name or prefix .. "/" .. name
       if name == ".git" then
-        if kind == "directory" or kind == "file" then
-          dirs[prefix == "" and root or root .. "/" .. prefix] = true
-        end
+        marker = kind == "directory" or kind == "file"
+      elseif name == ".gitignore" and kind == "file" then
+        has_rules = true
       elseif kind == "directory" then
-        if ignore.ignores(path, true) then omitted[#omitted + 1] = path
-        else pending[#pending + 1] = path end
+        children[#children + 1] = prefix == "" and name or prefix .. "/" .. name
+      end
+    end
+    gitignore.enter(dir, marker, has_rules)
+    if marker then dirs[dir] = true end
+    for _, path in ipairs(children) do
+      Async.slice()
+      if ignore.ignores(path, true) then
+        omitted[#omitted + 1] = path
+      else
+        -- Gitignored directories can contain indexed files. Only configured
+        -- review exclusions belong in Git's index and diff pathspecs.
+        local skip, repo = gitignore.ignored(path, true)
+        if not skip then pending[#pending + 1] = path
+        elseif not repo then outside[#outside + 1] = path end
       end
     end
   end
@@ -97,7 +111,7 @@ function M.discover(root, ignore)
       parent = vim.fs.dirname(parent)
     end
   end
-  return sorted, excludes
+  return sorted, excludes, outside
 end
 
 local function repo_name(root, dir)

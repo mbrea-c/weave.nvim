@@ -596,8 +596,16 @@ or agent edit keeps its attribution. Disk changes with timestamps at or after
 the request are picked up on a later scan. Refresh and checkpoint wait for
 earlier scans before taking their own capture.
 
-Use `review.ignore` to omit directories or files from review, including tracked
-files, nested repositories, and editor or agent changes. Rules apply in order.
+Review honors saved `.gitignore` files by default, including in workspaces
+without a Git repository, where matching starts at the workspace root.
+Ignored untracked files stay out of disk snapshots,
+unsaved-buffer capture, and editor or agent edit history. Weave skips ignored
+directories when looking for nested repositories. Open a nested repository as
+the workspace root to review it under its own rules. Files already tracked by
+Git remain reviewable, including inside ignored directories.
+
+Use `review.ignore` for additional exclusions, including tracked files.
+Its rules apply in order.
 Use `"*"` for all workspaces, or `root_contains` for a filename glob matched
 against files directly inside the workspace root. Patterns use gitignore syntax,
 relative to that root. Untracked discovery also honors ripgrep's usual ignores.
