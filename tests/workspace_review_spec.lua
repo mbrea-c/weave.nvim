@@ -75,32 +75,41 @@ describe("workspace diff review", function()
     Review.forget(b)
   end)
 
+  local function unavailable_file()
+    local Workspace = require("weave.review.workspace")
+    local Review = require("weave.review")
+    for i = 1, 5 do write(root .. "/large" .. i, { string.rep("x", 1024 * 1024 - 1) }) end
+    local state = Review.new(root)
+    for path, value in pairs(state.journal.scan.files) do
+      if value == Workspace.unavailable then return state, path end
+    end
+    error("Expected a file beyond the scan budget")
+  end
+
   it("reports an unavailable preimage for an uncaptured external edit", function()
     local Review = require("weave.review")
-    local path = root .. "/large"
-    write(path, { string.rep("x", 600 * 1024) })
-    local s = Review.new(root)
+    local s, name = unavailable_file()
+    local path = root .. "/" .. name
     write(path, { "replacement" })
-    local f = Review.refresh(s).files.large
+    local f = Review.refresh(s).files[name]
     assert.equal("Earlier version unavailable", Review.rows(f)[1].text)
     local view = require("weave.view.review").open(s)
     local list = table.concat(vim.api.nvim_buf_get_lines(view.list.bufnr, 0, -1, false), "\n")
     view.close()
-    assert.truthy(list:find("M large +? -?", 1, true))
+    assert.truthy(list:find("M " .. name .. " +? -?", 1, true))
     local point = Review.checkpoint(s)
     write(path, { "again" })
     Review.choose(s, point)
-    assert.equal("replacement\n", Review.refresh(s).files.large.before)
+    assert.equal("replacement\n", Review.refresh(s).files[name].before)
   end)
 
   it("keeps a missing preimage visible when an external edit precedes a tool edit", function()
     local Review = require("weave.review")
-    local path = root .. "/large"
-    write(path, { string.rep("x", 600 * 1024) })
-    local s = Review.new(root)
+    local s, name = unavailable_file()
+    local path = root .. "/" .. name
     write(path, { "external" })
     require("weave.tools.fs").edit.handler({ path = path, old_string = "external", new_string = "later" })
-    assert.equal("Earlier version unavailable", Review.rows(Review.refresh(s).files.large)[1].text)
+    assert.equal("Earlier version unavailable", Review.rows(Review.refresh(s).files[name])[1].text)
   end)
 
   it("bookmarks the workspace observed at a turn boundary, including shell edits", function()
@@ -113,6 +122,7 @@ describe("workspace diff review", function()
     local entry = { session = session }
     Review.watch(entry)
     emit({ kind = "turn_started" })
+    Review.for_session(entry)
     write(root .. "/f", { "turn one" })
     emit({ kind = "turn_finished" })
     local state = Review.for_session(entry)
@@ -126,6 +136,193 @@ describe("workspace diff review", function()
     assert.equal("start\n", Review.refresh(state).files.f.before)
     Review.forget(entry)
     assert.is_nil(emit)
+  end)
+
+  it("serializes turn scans and keeps their request-time buffers, cutoffs and attribution", function()
+    local Review = require("weave.review")
+    local Async = require("weave.review.async")
+    local Workspace = require("weave.review.workspace")
+    local emit, release
+    local entry = { session = { get_store = function(self) return self end,
+      permissions = function() return { project_root = function() return root end } end,
+      subscribe_events = function(_, cb) emit = cb; return function() end end } }
+    for _, path in ipairs({ "external", "deleted", "agent", "buf" }) do write(root .. "/" .. path, { "base" }) end
+    Review.watch(entry)
+    local state = Review.for_session(entry)
+    local buf = vim.fn.bufadd(root .. "/buf")
+    vim.fn.bufload(buf)
+    local samples, running, scan = {}, 0, Workspace.scan
+    Workspace.scan = function(dir, previous, req, ignore)
+      running = running + 1
+      assert.equal(1, running)
+      samples[#samples + 1] = { seq = req.point.seq, text = req.buffers.buf }
+      if #samples == 1 then Async.wait(function(wake) release = wake end) end
+      local result = scan(dir, previous, req, ignore)
+      running = running - 1
+      return result
+    end
+    local ok, err = pcall(function()
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "first" })
+      emit({ kind = "turn_started" })
+      assert.equal(0, #samples)
+      assert.is_true(vim.wait(1000, function() return release ~= nil end))
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "second" })
+      emit({ kind = "turn_finished" })
+      assert.equal(1, #samples)
+      vim.uv.sleep(20)
+      write(root .. "/external", { "later" })
+      vim.fn.delete(root .. "/deleted")
+      write(root .. "/new", { "new" })
+      Review.record(state, root .. "/agent", { "base" }, nil, "you")
+      release()
+      Review.await(state)
+      assert.equal(2, #samples)
+      assert.is_true(samples[1].seq < samples[2].seq)
+      assert.equal("first\n", samples[1].text)
+      assert.equal("second\n", samples[2].text)
+      local files = state.journal.scan.files
+      assert.equal("base\n", files.external)
+      assert.equal("base\n", files.deleted)
+      assert.is_nil(files.new)
+      assert.is_nil(files.agent)
+      assert.equal("second\n", files.buf)
+      assert.equal(1, #state.journal.paths.agent)
+      local result = Review.refresh(state)
+      assert.equal("later\n", result.files.external.after)
+      assert.is_nil(result.files.deleted.after)
+      assert.equal("new\n", result.files.new.after)
+    end)
+    Workspace.scan = scan
+    Review.forget(entry)
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.is_true(ok, tostring(err))
+  end)
+
+  it("waits for earlier scans before sampling a manual refresh or checkpoint", function()
+    local Review = require("weave.review")
+    local Async = require("weave.review.async")
+    local emit
+    local entry = { session = { get_store = function(self) return self end,
+      permissions = function() return { project_root = function() return root end } end,
+      subscribe_events = function(_, cb) emit = cb; return function() end end } }
+    write(root .. "/f", { "start" })
+    Review.watch(entry)
+    local state = Review.for_session(entry)
+    for _, operation in ipairs({ "refresh", "checkpoint" }) do
+      emit({ kind = "turn_started" })
+      local complete, failure
+      Async.run(function() return Review[operation](state) end, function(ok, result)
+        complete = true
+        if not ok then failure = result end
+      end)
+      assert.is_nil(complete)
+      assert.equal(1, #state.journal.queue)
+      vim.uv.sleep(20)
+      write(root .. "/f", { operation })
+      assert.is_true(vim.wait(3000, function() return complete end))
+      assert.is_nil(failure)
+      assert.equal(operation .. "\n", state.journal.scan.files.f)
+    end
+    Review.forget(entry)
+  end)
+
+  it("caps untracked contents on every scan, including newly discovered and rewritten files", function()
+    local Review = require("weave.review")
+    local Workspace = require("weave.review.workspace")
+    local s = Review.new(root)
+    local first
+    for generation = 1, 2 do
+      for i = 1, 6 do
+        write(root .. "/" .. i, { string.rep(tostring(generation) .. i, 512 * 1024 - 1) })
+      end
+      local mark = Review.checkpoint(s)
+      first = first or mark
+      local scan = s.journal.scan
+      assert.is_true(scan.untracked_bytes > 0 and scan.untracked_bytes <= 4 * 1024 * 1024)
+      local omitted = 0
+      for i = 1, 6 do
+        if scan.files[tostring(i)] == Workspace.unavailable then omitted = omitted + 1 end
+      end
+      assert.equal(2, omitted)
+    end
+    Review.choose(s, first)
+    assert.equal(6, #Review.refresh(s).paths)
+  end)
+
+  it("applies ordered workspace omission rules to disk and attributed edits", function()
+    local Config = require("weave.config")
+    local Review = require("weave.review")
+    write(root .. "/build.toml", {})
+    write(root .. "/cache/deep/log", { "hidden" })
+    local prior = Config.review.ignore
+    Config.review.ignore = {
+      { match = "*", patterns = { "*.tmp" } },
+      { match = { root_contains = "build.*" }, patterns = { "/cache/", "!keep.tmp" } },
+      { match = { root_contains = "absent" }, patterns = { "visible" } },
+    }
+    local ok, err = pcall(function()
+      local s = Review.new(root)
+      for _, path in ipairs({ "cache/deep/log", "drop.tmp", "keep.tmp", "visible" }) do
+        write(root .. "/" .. path, { "edit" })
+        Review.record(s, root .. "/" .. path, nil, { "edit" }, "you")
+      end
+      assert.same({ "keep.tmp", "visible" }, Review.refresh(s).paths)
+      assert.is_nil(s.journal.scan.disk["cache/deep/log"])
+    end)
+    Config.review.ignore = prior
+    assert.is_true(ok, tostring(err))
+  end)
+
+  it("matches gitignore anchoring, globstars, classes, escapes and excluded parents", function()
+    local patterns = { "/root.*", "**/temp[[:digit:]].?", "**/sub/**/build/", "!**/build/visible",
+      "logs/*", "!logs/keep", [[\#literal]], [[bang\!]], [[trailing\ ]], "日本語", "# comment" }
+    local paths = { "root.a", "nested/root.a", "temp3.c", "a/temp4.h", "a/tempA.h", "sub/build/o",
+      "x/sub/y/build/visible", "logs/other", "logs/keep", "#literal", "bang!", "trailing ", "日本語", "comment" }
+    write(root .. "/.gitignore", patterns)
+    assert.equal(0, vim.system({ "git", "-C", root, "init", "-q" }):wait().code)
+    local matcher = require("weave.review.ignore").new(root, { { match = "*", patterns = patterns } })
+    for _, path in ipairs(paths) do
+      local check = vim.system({ "git", "-C", root, "check-ignore", "-q", "--", path }):wait()
+      assert.equal(check.code == 0, matcher.ignores(path), path)
+    end
+  end)
+
+  it("prunes ignored repositories and filters Git bases, unsaved buffers and tool preimages", function()
+    local Config = require("weave.config")
+    local Review = require("weave.review")
+    local function git(dir, ...)
+      local cmd = { "git", "-C", dir, "-c", "user.name=Review", "-c", "user.email=review@example.com" }
+      vim.list_extend(cmd, { ... })
+      assert.equal(0, vim.system(cmd):wait().code)
+    end
+    for _, name in ipairs({ "vendor/nested", "app" }) do
+      local dir = root .. "/" .. name
+      for _, file in ipairs({ "public", "hidden.log", "logs/drop", "logs/keep.md", "cache/hidden" }) do write(dir .. "/" .. file, { "base" }) end
+      git(dir, "init", "-q", "-b", "main")
+      git(dir, "add", ".")
+      git(dir, "commit", "-qm", "before")
+      git(dir, "branch", "upstream")
+      git(dir, "branch", "--set-upstream-to=upstream")
+      vim.fn.delete(dir .. "/hidden.log")
+      for _, file in ipairs({ "logs/drop", "logs/keep.md", "public", "cache/hidden" }) do write(dir .. "/" .. file, { "after" }) end
+    end
+    local path = root .. "/app/logs/drop"
+    local buf = vim.fn.bufadd(path)
+    vim.fn.bufload(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "private draft" })
+    local prior = Config.review.ignore
+    Config.review.ignore = { { match = "*", patterns = { "/vendor/", "cache/", "*.log", "**/logs/*", "!**/logs/keep.md" } } }
+    local ok, err = pcall(function()
+      local state = Review.new(root)
+      assert.same({ root .. "/app" }, state.journal.scan.dirs)
+      assert.same({ ":(exclude,literal)cache" }, state.journal.scan.excludes[root .. "/app"])
+      assert.is_nil(state.journal.scan.buffers["app/logs/drop"])
+      assert.is_nil(Review.before_write(path, buf))
+      assert.same({ "app/logs/keep.md", "app/public" }, Review.refresh(state).paths)
+    end)
+    Config.review.ignore = prior
+    vim.api.nvim_buf_delete(buf, { force = true })
+    assert.is_true(ok, tostring(err))
   end)
 
   it("tracks the contributor on each side of a mixed hunk", function()
@@ -206,12 +403,15 @@ describe("workspace diff review", function()
     end
     assert.is_true(vim.fn.search("Checkpoint now", "w") > 0)
     pick("Compare from")
+    assert.is_true(vim.wait(3000, function() return vim.api.nvim_get_current_win() ~= v.list.winid end))
     assert.equal(0, vim.fn.search("Checkpoint now\\|Git base for", "nw"))
     assert.is_true(vim.fn.search("[0-9a-f]\\{10} .*Git", "w") > 0)
     pick("Session start")
+    assert.is_true(vim.wait(3000, function() return v.result.files.f.before == "at start\n" end))
     assert.equal("at start\n", v.result.files.f.before)
     pick("Session point")
     pick("first revision")
+    assert.is_true(vim.wait(3000, function() return v.result.files.f.before == "first\n" end))
     assert.equal("first\n", v.result.files.f.before)
     assert.equal("latest", vim.fn.readfile(root .. "/f")[1])
     v.close()
@@ -243,6 +443,7 @@ describe("workspace diff review", function()
       a.choose_session()
       assert.is_true(vim.fn.search("Beta", "w") > 0)
       vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+      assert.is_true(vim.wait(3000, function() return View.current() and View.current() ~= a end))
       local b = View.current()
       assert.equal(entries[2], b.state.entry)
       assert.is_true(b.tab ~= a.tab)
@@ -324,6 +525,7 @@ describe("workspace diff review", function()
     local row = vim.fn.search("Include Git changes", "w")
     local checked = vim.trim(vim.api.nvim_get_current_line())
     vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+    assert.is_true(vim.wait(3000, function() return vim.trim(vim.api.nvim_get_current_line()) == "[ ] Include Git changes" end))
     local unchecked = vim.trim(vim.api.nvim_get_current_line())
     view.close()
     assert.is_true(row > 0)

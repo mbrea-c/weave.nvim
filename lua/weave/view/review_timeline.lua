@@ -103,7 +103,7 @@ local function content(_, props)
 end
 
 function M.open(v)
-  if not v.refresh() then return end
+  if not v.refresh() or vim.api.nvim_get_current_tabpage() ~= v.tab then return end
   local state = v.state
   local items = sections(state)
   local query, app = "", nil
@@ -136,7 +136,7 @@ function M.open(v)
       app.unmount()
       if v.released or state.closed then return end
       Review.choose(state, key)
-      v.refresh()
+      require("weave.review.async").action(v.refresh)()
     end
   end
 

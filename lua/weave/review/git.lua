@@ -1,14 +1,25 @@
 -- All Git reads are local. Paths and refs are argv values, including for
 -- linked worktrees where .git is a file.
 local Workspace = require("weave.review.workspace")
+local Async = require("weave.review.async")
 local M = {}
 
-local function git(dir, ...)
-  local cmd = { "git", "--literal-pathspecs", "-C", dir }
-  vim.list_extend(cmd, {...})
-  local result = vim.system(cmd):wait()
+local function invoke(dir, args, pathspecs)
+  local cmd = { "git", "-C", dir }
+  if not pathspecs then cmd[#cmd + 1] = "--literal-pathspecs" end
+  vim.list_extend(cmd, args)
+  local result = Async.system(cmd)
   if result.code == 0 then return result.stdout end
   return nil, vim.trim(result.stderr or "")
+end
+
+local function git(dir, ...) return invoke(dir, { ... }) end
+
+local function list_paths(dir, excludes, ...)
+  local args = { ... }
+  vim.list_extend(args, { "--", "." })
+  vim.list_extend(args, excludes[dir] or {})
+  return invoke(dir, args, true)
 end
 
 local function rev(dir, ref)
@@ -39,21 +50,54 @@ local function default_ref(dir)
   if candidate and rev(dir, "refs/heads/" .. candidate) then return candidate end
 end
 
-function M.discover(root)
-  if vim.fn.executable("git") == 0 then return {} end
-  local dirs = {}
+function M.discover(root, ignore)
+  if vim.fn.executable("git") == 0 then return {}, {} end
+  local dirs, omitted = {}, {}
   local enclosing = git(root, "rev-parse", "--show-toplevel")
   if enclosing then dirs[root] = true end
-  for path, kind in vim.fs.dir(root, { depth = math.huge, skip = function(p)
-    return vim.fs.basename(p) ~= ".git"
-  end }) do
-    if vim.fs.basename(path) == ".git" and (kind == "directory" or kind == "file") then
-      dirs[vim.fs.dirname(vim.fs.joinpath(root, path))] = true
+  local pending = { "" }
+  while #pending > 0 do
+    local prefix = table.remove(pending)
+    local handle = Async.fs("fs_scandir", root .. "/" .. prefix)
+    while handle do
+      Async.slice()
+      local name, kind = vim.uv.fs_scandir_next(handle)
+      if not name then break end
+      local path = prefix == "" and name or prefix .. "/" .. name
+      if name == ".git" then
+        if kind == "directory" or kind == "file" then
+          dirs[prefix == "" and root or root .. "/" .. prefix] = true
+        end
+      elseif kind == "directory" then
+        if ignore.ignores(path, true) then omitted[#omitted + 1] = path
+        else pending[#pending + 1] = path end
+      end
     end
   end
   local sorted = vim.tbl_keys(dirs)
   table.sort(sorted)
-  return sorted
+  local excludes, sizes = {}, {}
+  for _, path in ipairs(omitted) do
+    Async.slice()
+    local abs = vim.fs.joinpath(root, path)
+    local parent = vim.fs.dirname(abs)
+    while parent do
+      if dirs[parent] then
+        local spec = ":(exclude,literal)" .. vim.fs.relpath(parent, abs)
+        local size = (sizes[parent] or 0) + #spec + 1
+        -- Keep argv bounded on workspaces with thousands of excluded directories.
+        -- The matcher still checks every returned index/diff entry.
+        if size <= 32768 then
+          excludes[parent] = excludes[parent] or {}
+          table.insert(excludes[parent], spec)
+          sizes[parent] = size
+        end
+      end
+      if parent == root then break end
+      parent = vim.fs.dirname(parent)
+    end
+  end
+  return sorted, excludes
 end
 
 local function repo_name(root, dir)
@@ -66,24 +110,33 @@ end
 
 -- The index supplies the immutable version for clean working-tree files,
 -- including staged edits. Only unstaged or conflicted files need disk reads.
-function M.index(root, dirs)
-  local files, heads = {}, {}
+function M.index(root, dirs, excludes, ignore, previous, recent)
+  local files, heads, racy = {}, {}, {}
   for _, dir in ipairs(dirs) do
     local name = repo_name(root, dir)
     heads[name] = rev(dir, "HEAD") or false
     local dirty = {}
-    local changed = assert(git(dir, "diff-files", "--relative", "--name-only", "-z", "--", "."))
-    for path in changed:gmatch("[^%z]+") do dirty[path] = true end
-    local index = assert(git(dir, "ls-files", "-v", "--stage", "-z", "--", "."))
+    local changed = assert(list_paths(dir, excludes, "diff-files", "--relative", "--name-only", "-z"))
+    for path in changed:gmatch("[^%z]+") do Async.slice(); dirty[path] = true end
+    local index = assert(list_paths(dir, excludes, "ls-files", "-v", "--stage", "-z"))
     for entry in index:gmatch("[^%z]+") do
+      Async.slice()
       local flag, mode, oid, stage, path = entry:match("^(.) (%d+) (%x+) (%d)\t(.*)$")
       local key = relative(name, path)
-      if flag == "S" or flag == "s" or mode ~= "100644" and mode ~= "100755" then files[key] = false
-      elseif stage ~= "0" or dirty[path] then files[key] = true
-      else files[key] = { dir = dir, oid = oid } end
+      if not ignore.ignores(key) then
+        if flag == "S" or flag == "s" or mode ~= "100644" and mode ~= "100755" then files[key] = false
+        elseif stage ~= "0" or dirty[path] then files[key] = true
+        else
+          local old = previous[key]
+          files[key] = type(old) == "table" and old.dir == dir and old.oid == oid and old or { dir = dir, oid = oid }
+        end
+      end
     end
+    local index_path = git(dir, "rev-parse", "--path-format=absolute", "--git-path", "index")
+    local st = index_path and Async.fs("fs_stat", vim.trim(index_path))
+    racy[dir] = st and recent(st)
   end
-  return files, heads
+  return files, heads, racy
 end
 
 -- Group object reads by repository and bound each process's output. Large
@@ -100,8 +153,8 @@ function M.prefetch(objects)
   end
   for dir, group in pairs(groups) do
     local function batch(mode, ids)
-      local result = vim.system({ "git", "-C", dir, "cat-file", mode },
-        { stdin = table.concat(ids, "\n") .. "\n" }):wait()
+      local result = Async.system({ "git", "-C", dir, "cat-file", mode },
+        { stdin = table.concat(ids, "\n") .. "\n" })
       if result.code == 0 then return result.stdout end
     end
     local function put(oid, value)
@@ -197,11 +250,12 @@ function M.overlay(s, scan, current, bases, git_paths)
     repos[#repos + 1] = { name = name, dir = dir, ref = ref, id = id }
     if id then
       local wanted, additions = {}, {}
-      local delta = assert(git(dir, "diff", "--relative", "--no-ext-diff", "--no-renames",
-        "--name-status", "-z", id, "--", "."))
+      local delta = assert(list_paths(dir, scan.excludes, "diff", "--relative", "--no-ext-diff", "--no-renames",
+        "--name-status", "-z", id))
       for status, path in delta:gmatch("([^%z]+)%z([^%z]+)%z") do
         local key = relative(name, path)
-        if owner(key) == dir then
+        Async.slice()
+        if not s.journal.ignore.ignores(key) and owner(key) == dir then
           wanted[key] = true
           if status == "A" then additions[key] = true end
         end

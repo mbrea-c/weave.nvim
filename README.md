@@ -583,13 +583,35 @@ Its selection overrides that repository alone. The timeline includes observed
 Git HEAD changes while Git is enabled. Set `review.include_git = false` to
 start with the checkbox off.
 
-Capture indexes paths, keeps Git object IDs for clean tracked files, and retains
-dirty tracked files, unsaved text and observed edit versions. Scans at session
-start, turn boundaries and refresh can pick up external changes. For untracked
-files it keeps metadata and up to 256 KiB of initial contents per workspace.
-An external overwrite or deletion before capture can leave **Earlier version
-unavailable**. Untracked discovery follows ripgrep's ignore rules. Binary files
-and files over 1 MiB are excluded from text diffs.
+Capture keeps Git object IDs for clean tracked files, plus dirty tracked text,
+unsaved buffers and observed edits. Each scan reads at most **4 MiB of untracked
+file contents** across the whole workspace and reuses unchanged versions.
+Binary files and files over 1 MiB are excluded from text diffs. When an
+external edit overwrites an uncaptured version, review shows **Earlier version
+unavailable**.
+
+Session-start and turn scans run in the background, one at a time per workspace.
+Each takes its timeline position and unsaved text when requested. A later editor
+or agent edit keeps its attribution. Disk changes with timestamps at or after
+the request are picked up on a later scan. Refresh and checkpoint wait for
+earlier scans before taking their own capture.
+
+Use `review.ignore` to omit directories or files from review, including tracked
+files, nested repositories, and editor or agent changes. Rules apply in order.
+Use `"*"` for all workspaces, or `root_contains` for a filename glob matched
+against files directly inside the workspace root. Patterns use gitignore syntax,
+relative to that root. Untracked discovery also honors ripgrep's usual ignores.
+
+```lua
+require("weave").setup({
+  review = {
+    ignore = {
+      { match = "*", patterns = { "node_modules/", "*.log" } },
+      { match = { root_contains = "WORKSPACE*" }, patterns = { "/out/", "generated/**", "!generated/README.md" } },
+    },
+  },
+})
+```
 
 Line attribution identifies the agent's session when known, your editor edits
 as `you`, changes first seen in a scan as `unknown`, and changes supplied by a

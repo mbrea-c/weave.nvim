@@ -241,9 +241,9 @@ function M.setup(opts)
     if sub == "sessions" then
       M.sessions()
     elseif sub == "review" then
-      M.review()
+      require("weave.review.async").action(M.review)()
     elseif sub == "checkpoint" then
-      M.checkpoint()
+      require("weave.review.async").action(M.checkpoint)()
     elseif sub == "attach" then
       M.attach(rest ~= "" and rest or nil)
     elseif sub == "flush" then
@@ -270,7 +270,10 @@ end
 function M.review()
   local ok, result = pcall(function()
     local view = require("weave.view.review")
-    return view.current() or view.open(require("weave.review").for_session(Registry.selected()))
+    if view.current() then return view.current() end
+    local source = vim.api.nvim_get_current_tabpage()
+    local state = require("weave.review").for_session(Registry.selected())
+    if source == vim.api.nvim_get_current_tabpage() then return view.open(state) end
   end)
   if ok then return result end
   vim.notify("weave: " .. tostring(result), vim.log.levels.ERROR)

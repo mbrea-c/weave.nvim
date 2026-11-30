@@ -64,7 +64,7 @@
 --- @field provider string Default provider (a key of `acp_providers`)
 --- @field acp_providers table<string, weave.acp.ACPProviderConfig|nil>
 --- @field mcp_servers weave.acp.McpServer[] MCP servers handed to EVERY provider over ACP (session/new), unless a provider sets its own `mcpServers`. The agent spawns/connects them.
---- @field review { include_git: boolean, capture_on_start: boolean }
+--- @field review { include_git: boolean, capture_on_start: boolean, ignore: {match: string|{root_contains: string}, patterns: string[]}[] }
 --- @field tools weave.ToolsConfig
 --- @field permissions weave.PermissionsConfig
 --- @field sandbox weave.SandboxConfig
@@ -76,7 +76,7 @@
 --- @field tool_renderers weave.view.ToolRenderer[] Per-tool-call rendering overrides (see weave.view.tool_call)
 local ConfigDefault = {
   debug = false,
-  review = { include_git = true, capture_on_start = true },
+  review = { include_git = true, capture_on_start = true, ignore = {} },
 
   provider = "claude-agent-acp",
 

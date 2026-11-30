@@ -1,5 +1,6 @@
 local ui = require("fibrous.inline.components")
 local Float = require("weave.view.float")
+local action = require("weave.review.async").action
 local Review = require("weave.review")
 local Git = require("weave.review.git")
 local M = {}
@@ -12,7 +13,7 @@ local function popup(title, rows)
     for _, item in ipairs(rows) do
       children[#children + 1] = { comp = ui.label, props = { text = item[1],
         role = item[2] and "button",
-        on_press = item[2] and function() app.unmount(); item[2]() end } }
+        on_press = item[2] and action(function() app.unmount(); item[2]() end) } }
     end
     return { comp = ui.col, children = children }
   end
@@ -25,7 +26,9 @@ function M.sessions(v)
   local rows = {}
   for _, entry in ipairs(require("weave.registry").list()) do
     rows[#rows + 1] = { Review.session_name(entry), function()
-      if not entry.closing then require("weave.view.review").open(Review.for_session(entry)) end
+      if entry.closing then return end
+      local state = Review.for_session(entry)
+      if not v.released and v.tab == vim.api.nvim_get_current_tabpage() then require("weave.view.review").open(state) end
     end }
   end
   if #rows == 0 then rows[1] = { "No open sessions" } end

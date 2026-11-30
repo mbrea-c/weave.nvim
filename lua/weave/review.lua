@@ -1,6 +1,8 @@
 local Workspace = require("weave.review.workspace")
 local Observe = require("weave.review.observe")
 local Config = require("weave.config")
+local Async = require("weave.review.async")
+local Ignore = require("weave.review.ignore")
 local M = {}
 local sessions, standalone = {}, {}
 local journals = setmetatable({}, { __mode = "v" })
@@ -20,7 +22,7 @@ local function point(j, label, kind)
 end
 
 local function change(j, path, before, after, actor, observation)
-  if same(before, after) then return end
+  if not observation and same(before, after) then return end
   local label = actor .. "  " .. path
   local e = observation and { seq = observation.seq, time = observation.time, label = label, kind = "edit" }
     or point(j, label, "edit")
@@ -31,42 +33,97 @@ local function change(j, path, before, after, actor, observation)
   j.events[#j.events + 1] = e
 end
 
-local function sync(j)
-  Observe.flush()
+local function capture(j, req)
   local old = j.scan
-  local scan = Workspace.scan(j.root, old and old.disk)
-  if old then
-    -- A scan observes one workspace state. Independent paths discovered
-    -- together share its sequence, even if the filesystem returns them unordered.
-    local observation = point(j, nil, "scan")
-    local function observe(path)
-      change(j, path, old.files[path], scan.files[path], "unknown", observation)
-    end
+  local scan = Workspace.scan(j.root, old, req, j.ignore)
+  if old.initialized then
     local objects = {}
     for path, a in pairs(old.files) do
+      Async.slice()
       local b = scan.files[path]
       if type(a) == "table" and a.oid and type(b) == "string" then objects[#objects + 1] = a end
       if type(b) == "table" and b.oid and type(a) == "string" then objects[#objects + 1] = b end
     end
     require("weave.review.git").prefetch(objects)
-    for path in pairs(old.files) do observe(path) end
-    for path in pairs(scan.files) do if old.files[path] == nil then observe(path) end end
-    for _, name in ipairs(vim.fn.sort(vim.tbl_keys(vim.tbl_extend("force", old.heads, scan.heads)))) do
+    local changes = {}
+    local function compare(path)
+      local a, b = old.files[path], scan.files[path]
+      if req.protected[path] then return end
+      local unread_edit = a == Workspace.unavailable and b == a and old.disk[path] and scan.disk[path]
+        and old.disk[path].signature ~= scan.disk[path].signature
+      if unread_edit or not same(a, b) then
+        changes[#changes + 1] = { path = path, before = a, after = b }
+      end
+    end
+    for path in pairs(old.files) do Async.slice(); compare(path) end
+    for path in pairs(scan.files) do
+      Async.slice()
+      if old.files[path] == nil then compare(path) end
+    end
+    -- Publish only after all fallible I/O has finished. A recorded write can
+    -- supersede even a path we compared near the beginning of the scan.
+    for _, edit in ipairs(changes) do
+      if not req.protected[edit.path] then change(j, edit.path, edit.before, edit.after, "unknown", req.point) end
+    end
+    for name in pairs(vim.tbl_extend("force", old.heads, scan.heads)) do
       if old.heads[name] ~= scan.heads[name] then
         local id = scan.heads[name]
         local label = ("Git %s  %s"):format(name, id and id:sub(1, 10) or "(no HEAD)")
-        j.events[#j.events + 1] = { seq = observation.seq, time = observation.time, kind = "git", label = label }
+        j.events[#j.events + 1] = { seq = req.point.seq, time = req.point.time, kind = "git", label = label }
       end
     end
   end
+  for path, recorded in pairs(req.protected) do scan.files[path] = recorded.value end
   j.scan = scan
 end
 
+local function process(j)
+  local req = j.queue[1]
+  if not req then return end
+  Async.run(function()
+    if next(j.owners) then capture(j, req) end
+  end, function(ok, err)
+    if not ok then
+      for path, recorded in pairs(req.protected) do j.scan.files[path] = recorded.value end
+    end
+    req.done, req.buffers, req.protected = true, nil, nil
+    if ok then j.error = nil else req.error, j.error = err, err end
+    table.remove(j.queue, 1)
+    for _, wake in ipairs(req.waiters) do wake() end
+    req.waiters = nil
+    if not ok and next(j.owners) then vim.notify("weave: workspace capture failed: " .. err, vim.log.levels.ERROR) end
+    if j.queue[1] then vim.schedule(function() process(j) end) end
+  end)
+end
+
+local function request(j)
+  Observe.flush()
+  local sec, usec = vim.uv.gettimeofday()
+  local req = { point = point(j, nil, "scan"), at = { sec = sec, nsec = usec * 1000 }, protected = {}, waiters = {} }
+  req.buffers, j.buffer_cache = Workspace.buffers(j.root, j.ignore, j.buffer_cache)
+  j.queue[#j.queue + 1] = req
+  if #j.queue == 1 then vim.schedule(function() process(j) end) end
+  return req
+end
+
+local function wait(req)
+  if not req then return end
+  if not req.done then Async.wait(function(done) req.waiters[#req.waiters + 1] = done end) end
+  if req.error then error(req.error) end
+end
+
+function M.await(s)
+  local j = s.journal
+  wait(j.queue[#j.queue])
+  if j.error then error(j.error) end
+end
+
 local function start(s)
-  local j = journals[s.root] or { root = s.root, seq = 0, paths = {}, events = {},
+  local j = journals[s.root] or { root = s.root, seq = 0, paths = {}, events = {}, queue = {}, buffer_cache = {},
+    ignore = Ignore.new(s.root, Config.review.ignore), scan = { files = {}, disk = {}, heads = {} },
     owners = setmetatable({}, { __mode = "k" }) }
-  sync(j)
   journals[s.root], s.journal, j.owners[s] = j, j, true
+  request(j)
   s.start = point(j, s.start_label or "Session start", "start")
   s.selected, s.marks, s.turn, s.error = s.start, { s.start }, 0, nil
   start_observer()
@@ -79,6 +136,7 @@ end
 function M.new(root)
   local s = state(root)
   start(s)
+  M.await(s)
   return s
 end
 
@@ -109,8 +167,11 @@ end
 
 function M.checkpoint(s, name)
   assert(not s.closed, "Review conversation has closed")
-  if not s.journal then start(s) else sync(s.journal) end
+  if not s.journal then start(s) end
+  wait(s.journal.queue[#s.journal.queue])
+  local req = request(s.journal)
   local mark = point(s.journal, name or "Checkpoint", "checkpoint")
+  wait(req)
   s.marks[#s.marks + 1] = mark
   M.choose(s, mark)
   return mark
@@ -123,11 +184,15 @@ end
 
 local function record(j, abs, before, after, actor)
   local path = vim.fs.relpath(j.root, abs)
-  if not path then return end
+  if not path or j.ignore.ignores(path) then return end
+  local active = j.queue[1]
   local previous = j.scan.files[path]
-  change(j, path, previous, before, "unknown")
+  local recorded = active and active.protected[path]
+  if recorded then previous = recorded.value end
+  for _, req in ipairs(j.queue) do req.protected[path] = { value = after } end
+  if j.scan.initialized or previous ~= nil then change(j, path, previous, before, "unknown") end
   change(j, path, before, after, actor)
-  j.scan.files[path] = after
+  if not active then j.scan.files[path] = after end
 end
 
 function M.record(s, path, before, after, actor)
@@ -152,7 +217,7 @@ end
 local function mark_turn(s, event)
   if not s.journal then return end
   if event.kind == "turn_started" or event.kind == "turn_finished" then
-    sync(s.journal)
+    request(s.journal)
     local label = "After turn "
     if event.kind == "turn_started" then s.turn = s.turn + 1; label = "Before turn " end
     s.marks[#s.marks + 1] = point(s.journal, label .. s.turn, "turn")
@@ -199,6 +264,7 @@ function M.for_session(entry)
   if entry then
     local s = assert(sessions[entry.session:get_store()], "Review session has closed")
     if not s.journal then start(s) end
+    wait(s.journal.queue[#s.journal.queue])
     return s
   end
   local root = vim.fs.normalize(vim.fn.getcwd())
@@ -208,11 +274,16 @@ function M.for_session(entry)
     start(s)
     standalone[root] = s
   end
-  return standalone[root]
+  local s = standalone[root]
+  wait(s.journal.queue[#s.journal.queue])
+  return s
 end
 
 local function eligible(path)
-  for root in pairs(journals) do if vim.fs.relpath(root, path) then return true end end
+  for root, j in pairs(journals) do
+    local relative = vim.fs.relpath(root, path)
+    if relative and not j.ignore.ignores(relative) then return true end
+  end
   return false
 end
 
@@ -276,9 +347,11 @@ end
 function M.refresh(s)
   assert(not s.closed, "Review conversation has closed")
   local j = assert(s.journal, s.error)
-  sync(j)
+  wait(j.queue[#j.queue])
+  wait(request(j))
   local current, bases, checkpoints, histories, git_paths = {}, {}, {}, {}, {}
   for path, history in pairs(j.paths) do
+    Async.slice()
     local events = {}
     for _, e in ipairs(history) do
       if e.seq > s.selected.seq then events[#events + 1] = e end
@@ -300,7 +373,9 @@ function M.refresh(s)
   end
   require("weave.review.git").prefetch(objects)
   for path in pairs(candidates) do
-    if not same(bases[path], current[path]) then
+    Async.slice()
+    local unread_edit = histories[path] and bases[path] == Workspace.unavailable and current[path] == Workspace.unavailable
+    if unread_edit or not same(bases[path], current[path]) then
       local a, b = Workspace.content(bases[path]), Workspace.content(current[path])
       if a ~= false and b ~= false then
         local checkpoint = histories[path] and checkpoints[path]

@@ -3,6 +3,7 @@ local mount = require("fibrous.inline.mount")
 local ui = require("fibrous.inline.components")
 local Highlight = require("fibrous.doc.highlight")
 local Snippet = require("fibrous.doc.snippet")
+local action = require("weave.review.async").action
 local Review = require("weave.review")
 local Registry = require("weave.registry")
 local Picker = require("weave.view.review_picker")
@@ -111,12 +112,12 @@ local function sidebar(_, props)
   local children = {
     label("Workspace review", "Title"),
     label("Session " .. v.owner_name, "Directory", v.can_switch and v.choose_session or nil),
-    label("Compare from… " .. v.state.selected.label, "Special", v.choose_point),
-    label("Checkpoint now", "Special", v.checkpoint),
+    label("Compare from… " .. v.state.selected.label, "Special", action(v.choose_point)),
+    label("Checkpoint now", "Special", action(v.checkpoint)),
     label("Name selected point…", "Special", v.name_point),
-    label("Refresh", "Special", v.refresh),
+    label("Refresh", "Special", action(v.refresh)),
     { comp = ui.checkbox, props = {
-      label = "Include Git changes", checked = v.state.include_git, on_toggle = v.toggle_git,
+      label = "Include Git changes", checked = v.state.include_git, on_toggle = action(v.toggle_git),
     } },
   }
   v.file_at_row = {}
@@ -150,7 +151,11 @@ function M.open(state)
     vim.api.nvim_set_current_tabpage(state.view.tab)
     return state.view
   end
-  local v = { state = state, result = Review.refresh(state), rows = {}, source_tab = source_tab }
+  local opening_tab = vim.api.nvim_get_current_tabpage()
+  local result = Review.refresh(state)
+  if state.closed or opening_tab ~= vim.api.nvim_get_current_tabpage() then return end
+  if state.view then return state.view end
+  local v = { state = state, result = result, rows = {}, source_tab = source_tab }
   local function session_label()
     local name = Review.session_name(state.entry)
     local can_switch = #Registry.list() > (state.entry and not state.closed and 1 or 0)
@@ -200,7 +205,11 @@ function M.open(state)
     v.list.set_props({ view = v })
   end
   function v.refresh()
+    local request = {}
+    v.refresh_request = request
     local ok, result = pcall(Review.refresh, state)
+    if v.released or state.closed then return false end
+    if v.refresh_request ~= request then return true end
     if not ok then vim.notify(tostring(result), vim.log.levels.ERROR); return false end
     v.result = result
     v.select(result.files[v.path] and v.path or result.paths[1])
@@ -220,11 +229,11 @@ function M.open(state)
   end
   function v.name_point()
     local selected = state.selected
-    vim.ui.input({ prompt = "Checkpoint name: " }, function(name)
+    vim.ui.input({ prompt = "Checkpoint name: " }, action(function(name)
       if v.released or state.closed or selected ~= state.selected or not name or vim.trim(name) == "" then return end
       Review.bookmark(state, vim.trim(name))
       v.refresh()
-    end)
+    end))
   end
   local ok, err = pcall(function()
     v.detail = mount.buffer(detail, { rows = {} }, { winid = right, mode = "scroll", on_unmount = cleanup })
@@ -236,7 +245,7 @@ function M.open(state)
     v.select(v.result.paths[1])
     for _, pane in ipairs({ v.list, v.detail }) do
       vim.keymap.set("n", "q", v.close, { buffer = pane.bufnr, desc = "Close workspace review" })
-      vim.keymap.set("n", "r", v.refresh, { buffer = pane.bufnr, desc = "Refresh workspace review" })
+      vim.keymap.set("n", "r", action(v.refresh), { buffer = pane.bufnr, desc = "Refresh workspace review" })
     end
     Keys.map(v.list.bufnr, "review_edit", function()
       local path = v.file_at_row[vim.api.nvim_win_get_cursor(v.list.winid)[1]]
