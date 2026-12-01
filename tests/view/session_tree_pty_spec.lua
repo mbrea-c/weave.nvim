@@ -72,7 +72,9 @@ describe("session tree terminal rendering", function()
       assert.truthy(result[2].footer:find("a  New", 1, true))
       assert.truthy(result[2].footer:find("o  Load", 1, true))
       assert.equal(size[1] >= 100, result[2].footer:find("q close", 1, true) ~= nil)
-      assert.truthy(result[1].screen:find("● [-] parent", 1, true))
+      -- The selected expander's outline can occupy the two gutter cells.
+      local initial = result[1].screen
+      assert.truthy(initial:find("● [-] parent", 1, true) or initial:find("●│[-]│parent", 1, true))
       assert.truthy(result[1].screen:find("├─ child-1", 1, true))
       assert.truthy(result[1].screen:find("ⓘ ✕", 1, true))
       assert.equal(size[1] >= 100, result[1].screen:find("Provider", 1, true) ~= nil)
