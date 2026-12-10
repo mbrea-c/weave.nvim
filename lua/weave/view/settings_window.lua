@@ -60,6 +60,15 @@ end
 --- @param store weave.settings.Store
 --- @param state table<string, any> the store's use_store snapshot
 local function setting_row(spec, store, state, short_label)
+  if spec.type == "style" then
+    return bare_button(spec.label, function()
+      require("fibrous.typeset.settings").open(store:get(spec.key), {
+        title = " Typeset appearance ",
+        page_numbers = false,
+        change = function(style) store:set(spec.key, style) end,
+      })
+    end)
+  end
   if spec.type == "boolean" then
     return {
       comp = ui.checkbox,

@@ -43,8 +43,8 @@ local M = {}
 --- @class weave.settings.Spec
 --- @field key string
 --- @field scope "view"|"session"|"global"
---- @field type "boolean"|"integer"|"enum"
---- @field default boolean|integer|string
+--- @field type "boolean"|"integer"|"enum"|"style"
+--- @field default boolean|integer|string|table
 --- @field label string Shown next to the control in the sidebar/window
 --- @field min? integer Lower bound (integer type)
 
@@ -56,6 +56,7 @@ M.SPECS = {
   { key = "show_thoughts", scope = "view", type = "boolean", default = true, label = "Show thinking" },
   { key = "show_diffs", scope = "view", type = "boolean", default = true, label = "Show edit diffs" },
   { key = "transcript_markdown", scope = "view", type = "enum", default = "Formatted", label = "Transcript Markdown" },
+  { key = "typeset_style", scope = "view", type = "style", default = { colors = "Editor" }, label = "Typeset appearance" },
   { key = "follow", scope = "view", type = "boolean", default = true, label = "Follow streaming" },
   -- global: the revision log is editor-wide, so its switch is too
   { key = "track_edits", scope = "global", type = "boolean", default = false, label = "Track user edits" },
@@ -151,6 +152,11 @@ end
 --- @return any|nil value nil when invalid
 --- @return string|nil err
 function M.coerce(spec, value)
+  if spec.type == "style" then
+    local ok, result = pcall(require("fibrous.typeset.style").normalize, value)
+    if ok then return result end
+    return nil, tostring(result)
+  end
   if spec.type == "boolean" then
     if type(value) ~= "boolean" then
       return nil, ("%s expects true/false"):format(spec.key)
@@ -184,6 +190,7 @@ end
 local function default_of(spec)
   local overrides = (Config.settings or {}).defaults or {}
   local override = overrides[spec.key]
+  if spec.key == "typeset_style" and override == nil then override = Config.view.typeset_style end
   if spec.key == "transcript_markdown" and override == nil and type(overrides.conceal_markdown) == "boolean" then
     return overrides.conceal_markdown and "Formatted" or "Source"
   end

@@ -127,22 +127,18 @@ function M.UserEntry(_, props)
   else
     body = { comp = ui.paragraph, props = { text = props.entry.text, source = source(props), style = { text_hl = Theme.USER_MSG_HL } } }
   end
+  local prompt = { comp = ui.row, children = {
+    { comp = ui.label, props = { text = "❯ ", style = { text_hl = Theme.USER_MARKER_HL } } },
+    body,
+  } }
   if props.preview then
-    body = {comp = ui.typeset_markdown, props = {
+    prompt = { comp = ui.typeset_markdown, props = {
       preview = props.preview, text = props.entry.text, seed = props.record.id, base_dir = props.base_dir,
-      surface_hl = Theme.USER_BUBBLE_HL, style = require("weave.config").view.typeset_style, fallback = body, grow = 1,
-    }}
+      surface_hl = Theme.USER_BUBBLE_HL, leading_marker_hl = Theme.USER_MARKER_HL,
+      style = props.typeset_style, fallback = prompt, grow = 1,
+    } }
   end
-  local children = {
-    {
-      comp = ui.row,
-      props = {},
-      children = {
-        { comp = ui.label, props = { text = "❯ ", style = { text_hl = Theme.USER_MARKER_HL } } },
-        body,
-      },
-    },
-  }
+  local children = { prompt }
   -- What was handed over WITH the message: the transcript should show that an
   -- image went to the model, not just the sentence about it.
   for _, att in ipairs(props.entry.attachments or {}) do
@@ -253,7 +249,7 @@ function M.AgentEntry(_, props)
     return { comp = ui.col, props = { widget_mode_target = true, source_entry = source(props,"entry"),
       on_key = peek_keys(entry,props) }, children = {{ comp = ui.typeset_markdown, props = {
         preview = props.preview, text = entry.text, seed = props.record.id, base_dir = props.base_dir,
-        surface_hl = Theme.PANEL_HL, style = require("weave.config").view.typeset_style, source = source(props),
+        surface_hl = Theme.PANEL_HL, style = props.typeset_style, source = source(props),
       } }} }
   end
   return {
@@ -481,7 +477,7 @@ function M.Transcript(ctx, props)
         comp = M.UserEntry,
         key = entry,
         memo = true,
-        props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources, conceal = formatted, preview = preview_for(i), base_dir = props.base_dir },
+        props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources, conceal = formatted, preview = preview_for(i), base_dir = props.base_dir, typeset_style = prefs.typeset_style },
       }
     elseif entry.kind == "tutor" then
       children[#children + 1] = { comp = M.TutorEntry, key = entry, memo = true, props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources } }
@@ -505,7 +501,7 @@ function M.Transcript(ctx, props)
           entry = entry,
           store = store, record = store:transcript().records[i], mapped = state.transcript_sources,
           live = live,
-          preview = not live and preview_for(i) or nil, base_dir = props.base_dir,
+          preview = not live and preview_for(i) or nil, base_dir = props.base_dir, typeset_style = prefs.typeset_style,
           conceal = formatted,
           cut = (live and stream.index == i) and stream.cut or nil,
         },

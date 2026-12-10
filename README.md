@@ -782,6 +782,7 @@ just three homes:
 | --- | --- | --- | --- | --- |
 | `show_thoughts` | view | boolean | `true` | Render thinking blocks (`;;t`) |
 | `show_diffs` | view | boolean | `true` | Render edit diffs (`;;d`) |
+| `typeset_style` | view | style | Editor colors, automatic fonts | Typeset appearance for this panel |
 | `transcript_markdown` | view | enum | `"Formatted"` | Transcript Markdown selector for Source, Formatted, and Typeset |
 | `follow` | view | boolean | `true` | Follow streaming (`;;f`) |
 | `track_edits` | global | boolean | `false` | Collect the USER's edits into the revision log (one log per editor, hence global) |
@@ -791,7 +792,7 @@ just three homes:
 | `edit_gate` | session | boolean | `false` | Refuse the agent's `weave_write`/`weave_edit`/`weave_task_start` while you have edits it has not seen (it calls `weave_check_user_edits` to catch up) |
 | `brief` | session | enum | `"normal"` | The agent's standing instruction profile (see [briefs](#tutor-mode)) |
 
-**Transcript Markdown** belongs to the panel. **Typeset** renders sent prompts and completed replies inline at the available width. In Editor colors, typeset prompts use `WeaveUserBubble` and replies use `WeavePanelSurface`. Streaming replies use formatted text. A failed entry keeps its text and displays a diagnostic. Tool and permission controls remain interactive. Press `K` on a reply to open its Markdown, select a passage and use your usual feedback action to comment on its exact source bytes. `;;c` still switches between Source and Formatted. For Paper, set `view.typeset_style = { colors = "Paper" }` in setup. Source installations need Pandoc, Typst, Python 3 with Pillow and NumPy, Cairo and librsvg to use Typeset.
+**Transcript Markdown** belongs to the panel. **Typeset** renders sent prompts and completed replies inline at the available width. In Editor colors, typeset prompts use `WeaveUserBubble` and replies use `WeavePanelSurface`. Streaming replies use formatted text. A failed entry keeps its text and displays a diagnostic. Tool and permission controls remain interactive. Press `K` on a reply to open its Markdown, select a passage and use your usual feedback action to comment on its exact source bytes. `;;c` still switches between Source and Formatted. Open **Settings**, then **Typeset appearance** under **View**, to choose body, heading and code fonts, size, numbering and colors for this panel. Paper also exposes grain, ink bleed, creases and coffee marks. **Apply** keeps the changes and **Cancel** restores the original style. Set `view.typeset_style` in setup to choose defaults for new panels, for example `{ colors = "Paper", body_font = "serif" }`. Source installations need Pandoc, Typst, Python 3 with Pillow and NumPy, Cairo and librsvg to use Typeset.
 
 *View* settings are per panel, *session* settings per conversation, *global*
 per editor. The sidebar renders the subset named in `settings.sidebar`

@@ -54,6 +54,7 @@ describe("weave.settings", function()
         show_thoughts = true,
         show_diffs = true,
         transcript_markdown = "Formatted",
+        typeset_style = { colors = "Editor", page_numbering = false },
         follow = true,
       }, view.state)
 

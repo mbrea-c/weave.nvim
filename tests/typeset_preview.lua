@@ -67,7 +67,7 @@ panel.close()
 -- Sample the bitmap itself. Its last pixel is blank sheet past the short line.
 local render = require("fibrous.typeset.render")
 local start = render.start
-local pixels = {}
+local pixels, sheets = {}, {}
 render.start = function(opts, done, started)
   return start(opts, function(result, ...)
     if result then
@@ -76,6 +76,7 @@ render.start = function(opts, done, started)
         result.pages[1] }, { text = true }):wait()
       assert(sample.code == 0, sample.stderr)
       pixels[opts.text] = vim.trim(sample.stdout)
+      sheets[opts.text] = table.concat(vim.fn.readfile(result.dir .. "/sheet-1.svg"), "\n")
     end
     done(result, ...)
   end, started)
@@ -83,6 +84,7 @@ end
 local colors = require("weave.view.theme")
 vim.api.nvim_set_hl(0, colors.USER_BUBBLE_HL, { bg = 0x334466 })
 vim.api.nvim_set_hl(0, colors.PANEL_HL, { bg = 0x123456 })
+vim.api.nvim_set_hl(0, colors.USER_MARKER_HL, { fg = 0xbc6543 })
 local bubbles = require("weave.session_store"):new()
 bubbles:append_entry({ kind = "user", text = "User sample." })
 bubbles:append_entry({ kind = "agent", text = "Agent sample." })
@@ -94,6 +96,29 @@ end), vim.inspect(pixels))
 vim.api.nvim_set_hl(0, colors.USER_BUBBLE_HL, { bg = 0x654321 })
 vim.api.nvim_exec_autocmds("ColorScheme", {})
 assert(vim.wait(30000, function() return pixels["User sample."] == "654321" end), vim.inspect(pixels))
+assert(sheets["User sample."]:find("#bc6543", 1, true), "prompt marker missing from first typeset line")
+assert(not sheets["Agent sample."]:find("#bc6543", 1, true))
+local form = require("weave.view.settings_window").open({view = prefs})
+local function press(label)
+  assert(vim.fn.search(label, "w") > 0, label)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "xt", false)
+end
+vim.api.nvim_set_current_win(form.winid)
+press("Typeset appearance")
+local appearance = vim.api.nvim_get_current_win()
+assert(appearance ~= form.winid)
+local fields = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+for _, field in ipairs({"Body font", "Heading font", "Code font", "Size (pt)", "Number headings"}) do
+  assert(fields:find(field, 1, true), field)
+end
+press("Number headings")
+press("Apply")
+assert(not vim.api.nvim_win_is_valid(appearance) and prefs.state.typeset_style.heading_numbering)
+local isolated = require("weave.settings").new_view()
+prefs:set("typeset_style", { colors = "Editor", font_size = 19, body_font = "serif" })
+local prior = sheets["User sample."]
+assert(vim.wait(30000, function() return sheets["User sample."] ~= prior end), "font change did not repaint prompt")
+assert(isolated.state.typeset_style.font_size == nil, "style escaped this panel")
 second.close()
 render.start = start
 print("Weave typeset transcript, surface colors, scrolling and Raw Peek feedback passed")
