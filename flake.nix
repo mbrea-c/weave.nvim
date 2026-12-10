@@ -78,6 +78,12 @@
                 else fibrous.packages.${pkgs.stdenv.hostPlatform.system}.default)
               ];
               passthru = { inherit runtimeDeps withRustMarkdown; };
+              postInstall = ''
+                mkdir -p "$out/bin"
+                for tool in ${fibrous.packages.${pkgs.stdenv.hostPlatform.system}.typeset-tools}/bin/*; do
+                  ln -s "$tool" "$out/bin/"
+                done
+              '';
               doCheck = false;
             }
           ) { };
@@ -190,6 +196,14 @@
       # fully isolated headless Neovim (no user config, no plugins), against
       # the PINNED fibrous.
       checks = forAllSystems (pkgs: {
+        typeset = pkgs.runCommandLocal "weave-typeset-preview" { nativeBuildInputs = [pkgs.neovim]; } ''
+          export HOME="$TMPDIR"
+          export FIBROUS_PATH=${fibrous}
+          export FIBROUS_TYPESET_TOOLS=${fibrous.packages.${pkgs.stdenv.hostPlatform.system}.typeset-tools}
+          cd ${self}
+          nvim --headless -u NONE -i NONE -l tests/typeset_preview.lua
+          touch "$out"
+        '';
         tests =
           pkgs.runCommandLocal "weave-tests"
             {

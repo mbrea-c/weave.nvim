@@ -221,7 +221,7 @@ field in the `keys` config table, so any of them can be rebound or disabled
 | `K` | `peek` | Over a transcript entry: its raw source in a scrollable float (yank/search-friendly). Over a **tool call**: the whole call as indented JSON. Dismissed with `q` — or by focusing anything else |
 | `;;t` | `toggle_thoughts` | Toggle thinking blocks |
 | `;;d` | `toggle_diffs` | Toggle edit diffs |
-| `;;c` | `toggle_conceal` | Toggle markdown prettifying (conceal) |
+| `;;c` | `toggle_conceal` | Switch transcript Markdown between Source and Formatted |
 | `;;f` | `toggle_follow` | Toggle follow-streaming (auto-scroll) |
 | `;;S` | `open_settings` | Open the [settings window](#settings) |
 | `;;o` | `open_overview` | Open the scrollable [Overview popup](#overview) |
@@ -782,7 +782,7 @@ just three homes:
 | --- | --- | --- | --- | --- |
 | `show_thoughts` | view | boolean | `true` | Render thinking blocks (`;;t`) |
 | `show_diffs` | view | boolean | `true` | Render edit diffs (`;;d`) |
-| `conceal_markdown` | view | boolean | `true` | Prettify markdown (`;;c`) |
+| `transcript_markdown` | view | enum | `"Formatted"` | Transcript Markdown selector for Source, Formatted, and Typeset |
 | `follow` | view | boolean | `true` | Follow streaming (`;;f`) |
 | `track_edits` | global | boolean | `false` | Collect the USER's edits into the revision log (one log per editor, hence global) |
 | `flush_with_next_message` | session | boolean | `true` | Attach pending comments and tracked edits when you submit from the prompt |
@@ -790,6 +790,8 @@ just three homes:
 | `debounce_ms` | session | integer | `7000` | Quiet time before a batch goes out |
 | `edit_gate` | session | boolean | `false` | Refuse the agent's `weave_write`/`weave_edit`/`weave_task_start` while you have edits it has not seen (it calls `weave_check_user_edits` to catch up) |
 | `brief` | session | enum | `"normal"` | The agent's standing instruction profile (see [briefs](#tutor-mode)) |
+
+**Transcript Markdown** belongs to the panel. **Typeset** renders sent prompts and completed replies inline at the available width. Streaming replies use formatted text. A failed entry keeps its text and displays a diagnostic. Tool and permission controls remain interactive. Press `K` on a reply to open its Markdown, select a passage and use your usual feedback action to comment on its exact source bytes. `;;c` still switches between Source and Formatted. For Paper, set `view.typeset_style = { colors = "Paper" }` in setup. Source installations need Pandoc, Typst, Python 3 with Pillow and NumPy, Cairo and librsvg to use Typeset.
 
 *View* settings are per panel, *session* settings per conversation, *global*
 per editor. The sidebar renders the subset named in `settings.sidebar`

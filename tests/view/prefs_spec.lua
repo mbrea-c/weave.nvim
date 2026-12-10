@@ -11,7 +11,7 @@ describe("view prefs", function()
     assert.same({
       show_thoughts = true,
       show_diffs = true,
-      conceal_markdown = true,
+      transcript_markdown = "Formatted",
       follow = true,
     }, prefs.state)
   end)

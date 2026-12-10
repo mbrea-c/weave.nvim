@@ -76,7 +76,7 @@ local function Panel(_, props)
             props = { grow = 1, scroll_x = false, widget_mode_opaque = true, anchor = not props.visibility,
               on_create = props.on_transcript_create },
             children = {
-              { comp = Transcript, props = { store = props.store, prefs = props.prefs, visibility = props.visibility } },
+              { comp = Transcript, props = { store = props.store, prefs = props.prefs, visibility = props.visibility, base_dir = props.base_dir } },
             },
           },
           {
@@ -164,6 +164,7 @@ function M.open(opts)
   local input_bufnr
 
   local app = mount.split(Panel, {
+    base_dir = opts.session and opts.session.permissions and opts.session:permissions().project_root() or vim.fn.getcwd(),
     visibility = visibility,
     transcript = transcript,
     store = store,

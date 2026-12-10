@@ -333,7 +333,7 @@ describe("view.panel shell", function()
     press(";;d")
     assert.is_false(prefs.state.show_diffs)
     press(";;c")
-    assert.is_false(prefs.state.conceal_markdown)
+    assert.equal("Source", prefs.state.transcript_markdown)
     press(";;f")
     assert.is_false(prefs.state.follow)
 

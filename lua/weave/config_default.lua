@@ -17,6 +17,7 @@
 --- @field sidebar_width integer Sidebar column width (clamped to at most half the panel)
 --- @field prompt_height integer Prompt input height (rows)
 --- @field content_visibility "button"|"auto" Transcript history navigation
+--- @field typeset_style table Font and appearance settings for typeset transcript entries
 
 --- One keybinding entry: the lhs, optionally with its own mode(s). Without
 --- `mode` the action's default modes apply (see weave.keys SCOPES).
@@ -92,6 +93,7 @@ local ConfigDefault = {
     sidebar_width = 30,
     prompt_height = 6, -- status row plus five editable rows
     content_visibility = "button",
+    typeset_style = { colors = "Editor" },
   },
 
   -- Every key weave binds, by action name — the SINGLE source the view layer
@@ -329,7 +331,7 @@ local ConfigDefault = {
   -- together with whatever inline comments you have written. Add
   -- `auto_send_edits = true` to a preset of your own for the timer-driven one.
   settings = {
-    sidebar = { "show_thoughts", "show_diffs", "conceal_markdown", "follow", "auto_send_edits" },
+    sidebar = { "show_thoughts", "show_diffs", "transcript_markdown", "follow", "auto_send_edits" },
     defaults = {},
 
     presets = {

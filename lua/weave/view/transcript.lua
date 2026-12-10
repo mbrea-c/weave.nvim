@@ -32,9 +32,10 @@ local M = {}
 --- in the peek modal.
 --- @param entry weave.store.ChatEntry
 --- @return table<string, fun()>
-local function peek_keys(entry)
+local function peek_keys(entry, props)
   return Keys.on_key("peek", function()
-    Peek.open(entry.text, entry.kind)
+    local origin = props and FeedbackSource.source(props.store, props.record, "text")
+    Peek.open(entry.text, entry.kind, nil, origin)
   end)
 end
 
@@ -126,6 +127,12 @@ function M.UserEntry(_, props)
   else
     body = { comp = ui.paragraph, props = { text = props.entry.text, source = source(props), style = { text_hl = Theme.USER_MSG_HL } } }
   end
+  if props.preview then
+    body = {comp = ui.typeset_markdown, props = {
+      preview = props.preview, text = props.entry.text, seed = props.record.id, base_dir = props.base_dir,
+      style = require("weave.config").view.typeset_style, fallback = body, grow = 1,
+    }}
+  end
   local children = {
     {
       comp = ui.row,
@@ -149,7 +156,7 @@ function M.UserEntry(_, props)
     comp = ui.col,
     props = {
       widget_mode_target = true,
-      on_key = peek_keys(props.entry),
+      on_key = peek_keys(props.entry, props),
       source_entry = source(props, "entry"),
       style = {
         hl = Theme.USER_BUBBLE_HL,
@@ -198,7 +205,7 @@ end
 function M.ThoughtEntry(_, props)
   return {
     comp = ui.col,
-    props = { widget_mode_target = true, on_key = peek_keys(props.entry), source_entry = source(props, "entry") },
+    props = { widget_mode_target = true, on_key = peek_keys(props.entry, props), source_entry = source(props, "entry") },
     children = {
       { comp = ui.label, props = { text = "[thinking]", style = { text_hl = Theme.THINKING_TAG_HL } } },
       {
@@ -240,7 +247,14 @@ function M.AgentEntry(_, props)
     if tail ~= "" then
       children[#children + 1] = { comp = ui.paragraph, props = { text = tail, source = source(props, "text", props.cut + 1) } }
     end
-    return { comp = ui.col, props = { widget_mode_target = true, gap = 1, on_key = peek_keys(entry), source_entry = source(props, "entry") }, children = children }
+    return { comp = ui.col, props = { widget_mode_target = true, gap = 1, on_key = peek_keys(entry, props), source_entry = source(props, "entry") }, children = children }
+  end
+  if props.preview then
+    return { comp = ui.col, props = { widget_mode_target = true, source_entry = source(props,"entry"),
+      on_key = peek_keys(entry,props) }, children = {{ comp = ui.typeset_markdown, props = {
+        preview = props.preview, text = entry.text, seed = props.record.id, base_dir = props.base_dir,
+        style = require("weave.config").view.typeset_style, source = source(props),
+      } }} }
   end
   return {
     comp = ui.markdown,
@@ -250,7 +264,7 @@ function M.AgentEntry(_, props)
       source = source(props), source_entry = source(props, "entry"),
       -- streaming OR "prettify off" both render the raw source (no parse)
       live = props.live or not props.conceal,
-      on_key = peek_keys(entry),
+      on_key = peek_keys(entry, props),
     },
   }
 end
@@ -346,6 +360,25 @@ function M.Transcript(ctx, props)
   -- runs once per tick, never per chunk. The ref carries {index, cut} for the
   -- render below; the effect re-keys on the tail's index, so a new streaming
   -- entry resets the boundary and the turn's end stops the timer.
+  -- The panel owns these lightweight handles across visibility unmounts.
+  local owner = ctx.use_ref()
+  local history = store:transcript()
+  if owner.history ~= history then
+    owner.history, owner.handles = history, {}
+  end
+  local handles = owner.handles
+  ctx.use_effect(function()
+    return function()
+      for _, preview in pairs(handles) do preview:dispose() end
+    end
+  end, {handles})
+  local function preview_for(index)
+    if prefs.transcript_markdown ~= "Typeset" then return end
+    local record = store:transcript().records[index]
+    if not handles[record.id] then handles[record.id] = require("fibrous.typeset").new() end
+    return handles[record.id]
+  end
+  local formatted = prefs.transcript_markdown ~= "Source"
   local stream = ctx.use_ref()
   local stream_tick = ctx.use_state(0)
   stream_tick.get() -- the bump is what re-renders us when the boundary moves
@@ -353,7 +386,7 @@ function M.Transcript(ctx, props)
   local streaming_tail = state.status == "generating"
     and tail_i > 0
     and state.entries[tail_i].kind == "agent"
-    and prefs.conceal_markdown == true
+    and formatted
   ctx.use_effect(function()
     stream.index = streaming_tail and tail_i or nil
     stream.cut = 0
@@ -448,7 +481,7 @@ function M.Transcript(ctx, props)
         comp = M.UserEntry,
         key = entry,
         memo = true,
-        props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources, conceal = prefs.conceal_markdown == true },
+        props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources, conceal = formatted, preview = preview_for(i), base_dir = props.base_dir },
       }
     elseif entry.kind == "tutor" then
       children[#children + 1] = { comp = M.TutorEntry, key = entry, memo = true, props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources } }
@@ -472,7 +505,8 @@ function M.Transcript(ctx, props)
           entry = entry,
           store = store, record = store:transcript().records[i], mapped = state.transcript_sources,
           live = live,
-          conceal = prefs.conceal_markdown == true,
+          preview = not live and preview_for(i) or nil, base_dir = props.base_dir,
+          conceal = formatted,
           cut = (live and stream.index == i) and stream.cut or nil,
         },
       }

@@ -55,7 +55,7 @@ M.SPECS = {
   -- view: what this panel shows
   { key = "show_thoughts", scope = "view", type = "boolean", default = true, label = "Show thinking" },
   { key = "show_diffs", scope = "view", type = "boolean", default = true, label = "Show edit diffs" },
-  { key = "conceal_markdown", scope = "view", type = "boolean", default = true, label = "Prettify markdown" },
+  { key = "transcript_markdown", scope = "view", type = "enum", default = "Formatted", label = "Transcript Markdown" },
   { key = "follow", scope = "view", type = "boolean", default = true, label = "Follow streaming" },
   -- global: the revision log is editor-wide, so its switch is too
   { key = "track_edits", scope = "global", type = "boolean", default = false, label = "Track user edits" },
@@ -105,6 +105,7 @@ function M.sidebar_specs()
   local out = {}
   local conf = Config.settings or {}
   for _, key in ipairs(conf.sidebar or {}) do
+    if key == "conceal_markdown" then key = "transcript_markdown" end
     if BY_KEY[key] then
       out[#out + 1] = BY_KEY[key]
     else
@@ -124,6 +125,7 @@ function M.enum_options(key)
   if spec.type ~= "enum" then
     return {}
   end
+  if key == "transcript_markdown" then return { "Source", "Formatted", "Typeset" } end
   local names = {}
   if key == "brief" then
     for name in pairs((Config.settings or {}).briefs or {}) do
@@ -182,6 +184,9 @@ end
 local function default_of(spec)
   local overrides = (Config.settings or {}).defaults or {}
   local override = overrides[spec.key]
+  if spec.key == "transcript_markdown" and override == nil and type(overrides.conceal_markdown) == "boolean" then
+    return overrides.conceal_markdown and "Formatted" or "Source"
+  end
   if override ~= nil then
     local v = M.coerce(spec, override)
     if v ~= nil then
@@ -249,6 +254,7 @@ end
 --- @param key string
 --- @return any
 function Store:get(key)
+  if self.scope == "view" and key == "conceal_markdown" then return self.state.transcript_markdown ~= "Source" end
   return self.state[self:_spec(key).key]
 end
 
@@ -258,6 +264,10 @@ end
 --- @param key string
 --- @param value any
 function Store:set(key, value)
+  if key == "conceal_markdown" then
+    vim.validate(key, value, "boolean")
+    return self:set("transcript_markdown", value and "Formatted" or "Source")
+  end
   local spec = self:_spec(key)
   local v, err = M.coerce(spec, value)
   if v == nil then
@@ -280,6 +290,7 @@ end
 --- Flip one boolean setting.
 --- @param key string
 function Store:toggle(key)
+  if key == "conceal_markdown" then return self:set(key, not self:get(key)) end
   local spec = self:_spec(key)
   if spec.type ~= "boolean" then
     error(("weave.settings: cannot toggle %s setting %q"):format(spec.type, key), 2)

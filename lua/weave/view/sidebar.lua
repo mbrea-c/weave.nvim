@@ -258,7 +258,8 @@ function M.SettingsSection(ctx, props)
   for _, spec in ipairs(Settings.sidebar_specs()) do
     local store = stores[spec.scope]
     if store then
-      children[#children + 1] = SettingsWindow.setting_row(spec, store, snapshots[spec.scope])
+      children[#children + 1] = SettingsWindow.setting_row(spec, store, snapshots[spec.scope],
+        spec.key == "transcript_markdown" and "Markdown" or nil)
     end
   end
   return { comp = ui.col, props = {}, children = children }

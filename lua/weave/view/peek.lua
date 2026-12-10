@@ -19,7 +19,7 @@ local M = {}
 --- @param title? string     centred border title (default "peek")
 --- @param filetype? string  buffer filetype for highlighting (default "markdown")
 --- @return integer|nil winid
-function M.open(text, title, filetype)
+function M.open(text, title, filetype, origin)
   if not text or text == "" then
     return nil
   end
@@ -30,6 +30,8 @@ function M.open(text, title, filetype)
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = filetype or "markdown"
+
+  if origin then require("fibrous.sources").raw(buf, origin) end
 
   local win = Float.open_buffer(buf, {
     style = "minimal",

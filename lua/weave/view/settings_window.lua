@@ -59,7 +59,7 @@ end
 --- @param spec weave.settings.Spec
 --- @param store weave.settings.Store
 --- @param state table<string, any> the store's use_store snapshot
-local function setting_row(spec, store, state)
+local function setting_row(spec, store, state, short_label)
   if spec.type == "boolean" then
     return {
       comp = ui.checkbox,
@@ -128,7 +128,7 @@ local function setting_row(spec, store, state)
   return {
     comp = ui.row,
     props = { gap = 1 },
-    children = { { comp = ui.label, props = { text = spec.label .. ":" } }, control },
+    children = { { comp = ui.label, props = { text = (short_label or spec.label) .. ":" } }, control },
   }
 end
 -- Shared with the sidebar's inline settings rows, so both surfaces render a
