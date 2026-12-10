@@ -130,7 +130,7 @@ function M.UserEntry(_, props)
   if props.preview then
     body = {comp = ui.typeset_markdown, props = {
       preview = props.preview, text = props.entry.text, seed = props.record.id, base_dir = props.base_dir,
-      style = require("weave.config").view.typeset_style, fallback = body, grow = 1,
+      surface_hl = Theme.USER_BUBBLE_HL, style = require("weave.config").view.typeset_style, fallback = body, grow = 1,
     }}
   end
   local children = {
@@ -253,7 +253,7 @@ function M.AgentEntry(_, props)
     return { comp = ui.col, props = { widget_mode_target = true, source_entry = source(props,"entry"),
       on_key = peek_keys(entry,props) }, children = {{ comp = ui.typeset_markdown, props = {
         preview = props.preview, text = entry.text, seed = props.record.id, base_dir = props.base_dir,
-        style = require("weave.config").view.typeset_style, source = source(props),
+        surface_hl = Theme.PANEL_HL, style = require("weave.config").view.typeset_style, source = source(props),
       } }} }
   end
   return {

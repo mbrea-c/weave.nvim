@@ -64,4 +64,36 @@ wait(function()
   return lines():find("First **selected**", 1, true)
 end)
 panel.close()
-print("Weave typeset transcript, scrolling and Raw Peek feedback passed")
+-- Sample the bitmap itself. Its last pixel is blank sheet past the short line.
+local render = require("fibrous.typeset.render")
+local start = render.start
+local pixels = {}
+render.start = function(opts, done, started)
+  return start(opts, function(result, ...)
+    if result then
+      local sample = vim.system({ render.tool("python3"), "-c",
+        "from PIL import Image; import sys; im=Image.open(sys.argv[1]); print(bytes(im.convert('RGB').getpixel((im.width-1, im.height-1))).hex())",
+        result.pages[1] }, { text = true }):wait()
+      assert(sample.code == 0, sample.stderr)
+      pixels[opts.text] = vim.trim(sample.stdout)
+    end
+    done(result, ...)
+  end, started)
+end
+local colors = require("weave.view.theme")
+vim.api.nvim_set_hl(0, colors.USER_BUBBLE_HL, { bg = 0x334466 })
+vim.api.nvim_set_hl(0, colors.PANEL_HL, { bg = 0x123456 })
+local bubbles = require("weave.session_store"):new()
+bubbles:append_entry({ kind = "user", text = "User sample." })
+bubbles:append_entry({ kind = "agent", text = "Agent sample." })
+prefs:set("transcript_markdown", "Typeset")
+local second = require("weave.view.panel").open({ store = bubbles, prefs = prefs, width = 66 })
+assert(vim.wait(30000, function()
+  return pixels["User sample."] == "334466" and pixels["Agent sample."] == "123456"
+end), vim.inspect(pixels))
+vim.api.nvim_set_hl(0, colors.USER_BUBBLE_HL, { bg = 0x654321 })
+vim.api.nvim_exec_autocmds("ColorScheme", {})
+assert(vim.wait(30000, function() return pixels["User sample."] == "654321" end), vim.inspect(pixels))
+second.close()
+render.start = start
+print("Weave typeset transcript, surface colors, scrolling and Raw Peek feedback passed")
