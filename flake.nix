@@ -196,7 +196,9 @@
       # fully isolated headless Neovim (no user config, no plugins), against
       # the PINNED fibrous.
       checks = forAllSystems (pkgs: {
-        typeset = pkgs.runCommandLocal "weave-typeset-preview" { nativeBuildInputs = [pkgs.neovim]; } ''
+        typeset = pkgs.runCommandLocal "weave-typeset-preview" {
+          nativeBuildInputs = [ pkgs.neovim (pkgs.python3.withPackages (ps: [ ps.pillow ])) ];
+        } ''
           export HOME="$TMPDIR"
           export FIBROUS_PATH=${fibrous}
           export FIBROUS_TYPESET_TOOLS=${fibrous.packages.${pkgs.stdenv.hostPlatform.system}.typeset-tools}

@@ -66,12 +66,13 @@ end)
 panel.close()
 -- Sample the bitmap itself. Its last pixel is blank sheet past the short line.
 local render = require("fibrous.typeset.render")
+assert(vim.fn.executable(render.tool("inkgrain")) == 1, "Inkgrain is missing")
 local start = render.start
 local pixels, sheets = {}, {}
 render.start = function(opts, done, started)
   return start(opts, function(result, ...)
     if result then
-      local sample = vim.system({ render.tool("python3"), "-c",
+      local sample = vim.system({ "python3", "-c",
         "from PIL import Image; import sys; im=Image.open(sys.argv[1]); print(bytes(im.convert('RGB').getpixel((im.width-1, im.height-1))).hex())",
         result.pages[1] }, { text = true }):wait()
       assert(sample.code == 0, sample.stderr)
@@ -119,6 +120,13 @@ prefs:set("typeset_style", { colors = "Editor", font_size = 19, body_font = "ser
 local prior = sheets["User sample."]
 assert(vim.wait(30000, function() return sheets["User sample."] ~= prior end), "font change did not repaint prompt")
 assert(isolated.state.typeset_style.font_size == nil, "style escaped this panel")
+local off = { on = false }
+prefs:set("typeset_style", { colors = "Paper", paper_effects = {
+  grain = off, bleed = off, crease = off, coffee = off,
+} })
+assert(vim.wait(30000, function()
+  return pixels["User sample."] == "f2ebdc" and pixels["Agent sample."] == "f2ebdc"
+end), vim.inspect(pixels))
 second.close()
 render.start = start
 print("Weave typeset transcript, surface colors, scrolling and Raw Peek feedback passed")
