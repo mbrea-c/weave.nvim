@@ -783,7 +783,7 @@ just three homes:
 | `show_thoughts` | view | boolean | `true` | Render thinking blocks (`;;t`) |
 | `collect_tool_calls` | view | boolean | `false` | Fold consecutive tool calls under a live status summary |
 | `show_diffs` | view | boolean | `true` | Render edit diffs (`;;d`) |
-| `typeset_style` | view | style | Editor colors, automatic fonts | Typeset appearance for this panel |
+| `typeset_style` | view | style | Editor colors, `sans-serif` body | Typeset appearance for this panel |
 | `transcript_markdown` | view | enum | `"Formatted"` | Transcript Markdown selector for Source, Formatted, and Typeset |
 | `follow` | view | boolean | `true` | Follow streaming (`;;f`) |
 | `track_edits` | global | boolean | `false` | Collect the USER's edits into the revision log (one log per editor, hence global) |

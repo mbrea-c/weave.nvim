@@ -93,7 +93,7 @@ local ConfigDefault = {
     sidebar_width = 30,
     prompt_height = 6, -- status row plus five editable rows
     content_visibility = "button",
-    typeset_style = { colors = "Editor" },
+    typeset_style = { colors = "Editor", body_font = "sans-serif" },
   },
 
   -- Every key weave binds, by action name — the SINGLE source the view layer

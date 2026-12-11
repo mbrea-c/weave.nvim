@@ -55,7 +55,7 @@ describe("weave.settings", function()
         collect_tool_calls = false,
         show_diffs = true,
         transcript_markdown = "Formatted",
-        typeset_style = { colors = "Editor", page_numbering = false },
+        typeset_style = { colors = "Editor", body_font = "sans-serif", page_numbering = false },
         follow = true,
       }, view.state)
 
@@ -65,11 +65,14 @@ describe("weave.settings", function()
 
     it("honours Config.settings.defaults overrides", function()
       Config.settings = vim.tbl_deep_extend("force", {}, saved_settings, {
-        defaults = { debounce_ms = 1500, follow = false },
+        defaults = { debounce_ms = 1500, follow = false, typeset_style = { font_size = 15 } },
       })
       local session = Settings.for_session({})
       assert.equal(1500, session:get("debounce_ms"))
-      assert.is_false(Settings.new_view():get("follow"))
+      local view = Settings.new_view()
+      assert.is_false(view:get("follow"))
+      assert.equal(15, view:get("typeset_style").font_size)
+      assert.equal("sans-serif", view:get("typeset_style").body_font)
     end)
 
     it("keeps the store contract: reassign + one notify, unchanged keeps identity", function()

@@ -57,7 +57,7 @@ M.SPECS = {
   { key = "show_thoughts", scope = "view", type = "boolean", default = true, label = "Show thinking" },
   { key = "show_diffs", scope = "view", type = "boolean", default = true, label = "Show edit diffs" },
   { key = "transcript_markdown", scope = "view", type = "enum", default = "Formatted", label = "Transcript Markdown" },
-  { key = "typeset_style", scope = "view", type = "style", default = { colors = "Editor" }, label = "Typeset appearance" },
+  { key = "typeset_style", scope = "view", type = "style", default = require("weave.config_default").view.typeset_style, label = "Typeset appearance" },
   { key = "follow", scope = "view", type = "boolean", default = true, label = "Follow streaming" },
   -- global: the revision log is editor-wide, so its switch is too
   { key = "track_edits", scope = "global", type = "boolean", default = false, label = "Track user edits" },
@@ -191,7 +191,14 @@ end
 local function default_of(spec)
   local overrides = (Config.settings or {}).defaults or {}
   local override = overrides[spec.key]
-  if spec.key == "typeset_style" and override == nil then override = Config.view.typeset_style end
+  if spec.key == "typeset_style" then
+    local style = Config.view.typeset_style
+    if override == nil then
+      override = style
+    elseif type(style) == "table" and type(override) == "table" then
+      override = vim.tbl_extend("force", style, override)
+    end
+  end
   if spec.key == "transcript_markdown" and override == nil and type(overrides.conceal_markdown) == "boolean" then
     return overrides.conceal_markdown and "Formatted" or "Source"
   end

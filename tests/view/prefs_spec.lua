@@ -13,7 +13,7 @@ describe("view prefs", function()
       collect_tool_calls = false,
       show_diffs = true,
       transcript_markdown = "Formatted",
-      typeset_style = { colors = "Editor", page_numbering = false },
+      typeset_style = { colors = "Editor", body_font = "sans-serif", page_numbering = false },
       follow = true,
     }, prefs.state)
   end)
