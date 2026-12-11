@@ -794,7 +794,8 @@ just three homes:
 | `brief` | session | enum | `"normal"` | The agent's standing instruction profile (see [briefs](#tutor-mode)) |
 
 Turn on **Collect tool calls** in the sidebar to fold consecutive calls. Press
-`<CR>` on the summary to open the group, then on a call's `[+]` to inspect it.
+`<CR>` on the group's `[+]` to open it or `[-]` to close it. Each call has its
+own `[+]` for inspecting details.
 Closing and reopening the group preserves each call's expansion. When **Show
 thinking** is off, calls separated only by thinking share a group.
 

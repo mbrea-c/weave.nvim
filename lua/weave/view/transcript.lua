@@ -444,11 +444,19 @@ function M.Transcript(ctx, props)
 
   local function header(group)
     local function toggle() toggle_group(group) end
+    local disclosure = open[group.first] and Theme.CHEVRON.expanded or Theme.CHEVRON.collapsed
     return {
-      comp = ui.button, key = "tool-group:" .. group.first,
-      props = { theme = false, wrap = true, label = Groups.label(group, groups, open[group.first]),
-        source_entry = source({ store = store, record = history.records[group.first] }, "entry"),
-        on_press = toggle, on_key = Keys.on_key("toggle_tool_call", toggle) },
+      comp = ui.row, key = "tool-group:" .. group.first,
+      props = {
+        gap = 1, source_entry = source({ store = store, record = history.records[group.first] }, "entry"),
+        on_key = Keys.on_key("toggle_tool_call", toggle),
+      },
+      children = {
+        { comp = ui.button, props = {
+          theme = false, label = disclosure, width = vim.api.nvim_strwidth(disclosure), height = 1, on_press = toggle,
+        } },
+        { comp = ui.text, props = { text = Groups.counts(group, groups), grow = 1, wrap = true } },
+      },
     }
   end
 

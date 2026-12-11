@@ -114,13 +114,13 @@ local function status_counts(group, calls)
   return table.concat(counts, ", ")
 end
 
-function M.label(group, projection, expanded)
+function M.counts(group, projection)
   -- A streamed token or scroll does not change the counts of a long run.
   if group.version ~= projection.version then
     group.counts = status_counts(group, projection.calls)
     group.version = projection.version
   end
-  return (expanded and "[-] " or "[+] ") .. group.counts
+  return group.counts
 end
 
 return M

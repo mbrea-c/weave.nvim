@@ -62,10 +62,11 @@ describe("tool-call disclosure control", function()
     if status == "awaiting_permission" then
       store:enqueue_permission({ request = { toolCall = { toolCallId = "t1" }, options = {} }, respond = function() end })
     end
-    local app = mount.floating(Transcript.Transcript, { store = store, prefs = Prefs:new() },
+    local prefs = Prefs:new()
+    local app = mount.floating(Transcript.Transcript, { store = store, prefs = prefs },
       { width = width or 60, height = 20, mode = "scroll" })
     apps[#apps + 1] = app
-    return app, store
+    return app, store, prefs
   end
 
   it("uses ASCII plus/minus controls while retaining every status color", function()
@@ -122,6 +123,31 @@ describe("tool-call disclosure control", function()
     assert.is_true(store.state.expanded.t1)
     press("<Space>")
     assert.falsy(store.state.expanded.t1)
+  end)
+
+  it("limits a grouped summary's activation to its three-cell disclosure", function()
+    local app, store, prefs = open("completed", "list files", 28)
+    store:upsert_tool_call({ tool_call_id = "t2", status = "failed" })
+    prefs:set("collect_tool_calls", true)
+    local list = targets.targets({ winid = app.winid })
+    assert.equal(1, #list)
+    assert.same({ 1, 0 }, list[1].pos)
+    assert.same({ 1, 3 }, list[1].end_pos)
+    local wrapped = assert(lines(app)[2]:find("failed", 1, true)) - 1
+
+    move(app, 1, 4)
+    press("<CR>")
+    assert.equal("[+]", lines(app)[1]:sub(1, 3))
+    click(app, 2, wrapped)
+    assert.equal("[+]", lines(app)[1]:sub(1, 3))
+    click(app, 1, 1)
+    assert.equal("[-]", lines(app)[1]:sub(1, 3))
+    move(app, 2, wrapped)
+    press("<CR>")
+    assert.equal("[-]", lines(app)[1]:sub(1, 3))
+    move(app, 1, 1)
+    press("<CR>")
+    assert.equal("[+]", lines(app)[1]:sub(1, 3))
   end)
 
   it("highlights only the disclosure glyph on hover", function()
