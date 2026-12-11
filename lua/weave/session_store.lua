@@ -41,6 +41,9 @@ local History = require("weave.transcript_history")
 
 --- @class weave.store.State
 --- @field entries weave.store.ChatEntry[] Ordered chat transcript
+--- @field awaiting_tool_calls table<string, boolean> All calls with an outstanding permission request
+--- @field awaiting_inputs? table[]|boolean[] Inputs of client-side approvals, or true for an unknown input
+--- @field fold_all_request? {expanded: boolean} Last explicit expand/collapse-all action
 --- @field tool_calls table<string, table> Tool call blocks keyed by tool_call_id
 --- @field tool_call_order string[] Insertion order for stable rendering
 --- @field expanded table<string, boolean> Per-tool-call expansion, keyed by tool_call_id (absent/false = collapsed)
@@ -240,6 +243,7 @@ function SessionStore:new()
       status = "idle",
       permission = nil,
       permission_count = 0,
+      awaiting_tool_calls = {},
       queued = {},
       attachments = {},
       history = {},
@@ -322,8 +326,10 @@ function SessionStore:reveal_entry(sequence)
 end
 
 --- Reveal the previous WINDOW older entries through the explicit expander.
-function SessionStore:reveal_older()
-  local target = math.max(1, self.state.window_start - SessionStore.WINDOW)
+--- @param first_visible? integer Canonical start of a group spanning the window boundary
+function SessionStore:reveal_older(first_visible)
+  local first = math.min(self.state.window_start, first_visible or self.state.window_start)
+  local target = math.max(1, first - SessionStore.WINDOW)
   if target == self.state.window_start then
     return
   end
@@ -421,6 +427,7 @@ function SessionStore:set_all_expanded(value)
       end
     end
     draft.expanded = expanded
+    draft.fold_all_request = { expanded = value }
   end)
 end
 
@@ -547,6 +554,16 @@ function SessionStore:_publish_permission_head()
   self:_commit(function(draft)
     draft.permission = self._permission_queue[1]
     draft.permission_count = #self._permission_queue
+    local awaiting, inputs = {}, {}
+    for _, permission in ipairs(self._permission_queue) do
+      local call = permission.request and permission.request.toolCall
+      if call and call.toolCallId then awaiting[call.toolCallId] = true end
+      -- A client-side MCP request has its own ID, separate from the ACP
+      -- transcript. Keep its arguments for matching the in-flight call.
+      if permission.client_side then inputs[#inputs + 1] = call and call.rawInput or true end
+    end
+    draft.awaiting_tool_calls = awaiting
+    draft.awaiting_inputs = #inputs > 0 and inputs or nil
   end)
 end
 
@@ -822,6 +839,7 @@ function SessionStore:reset()
     draft.tool_calls = {}
     draft.tool_call_order = {}
     draft.expanded = {}
+    draft.fold_all_request = nil
     draft.plan = {}
     draft.status = "idle"
     draft.queued = {}

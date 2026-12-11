@@ -257,6 +257,10 @@ function M.open(opts)
       end
     end)
   end
+  local function reveal(sequence)
+    -- A collected transcript measures group headers and visible members.
+    visibility:reveal(visibility.entry_indices and visibility.entry_indices[sequence] or sequence)
+  end
   -- Only CONTENT growth follows. Snapshots are immutable (mutations reassign
   -- fields with fresh tables), so reference checks tell content mutations
   -- (entries, tool-call updates) apart from visibility ones (expanded,
@@ -268,7 +272,7 @@ function M.open(opts)
     local request = state.reveal_request
     local jump = visibility and request and request ~= followed.reveal_request
     followed = state
-    if jump then visibility:reveal(request.sequence) end
+    if jump then reveal(request.sequence) end
     if content and prefs.state.follow then
       -- Slide the transcript's tail window forward as content arrives. Only
       -- while following (view pinned to the bottom): the entries that fall out
@@ -290,7 +294,7 @@ function M.open(opts)
   end)
 
   if visibility and store.state.reveal_request and not prefs.state.follow then
-    visibility:reveal(store.state.reveal_request.sequence)
+    reveal(store.state.reveal_request.sequence)
   end
 
   -- ── Panel keymaps ───────────────────────────────────────────────────────

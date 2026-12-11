@@ -105,7 +105,7 @@ M.def = {
     store:enqueue_permission({
       client_side = true,
       request = {
-        toolCall = { title = title, kind = "other" },
+        toolCall = { title = title, kind = "other", rawInput = args },
         options = {
           { optionId = "allow_once", name = "Grant for this session", kind = "allow_once" },
           { optionId = "reject_once", name = "Reject", kind = "reject_once" },

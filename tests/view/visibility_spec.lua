@@ -89,6 +89,27 @@ describe("viewport transcript", function()
     p.close()
   end)
 
+  it("measures a long folded run as one row and reveals exact calls by source sequence", function()
+    local store, prefs = Store:new(), Prefs:new()
+    prefs:set("collect_tool_calls", true)
+    prefs:set("follow", false)
+    store:append_entry({ kind = "user", text = "first prompt" })
+    for i = 1, 150 do
+      store:upsert_tool_call({ tool_call_id = "read-" .. i, kind = "read", argument = "file " .. i, status = "completed" })
+    end
+    store:append_entry({ kind = "agent", text = "after the run" })
+    local panel = Panel.open({ store = store, prefs = prefs, content_visibility = "auto" })
+    local win = panel.transcript.winid
+    assert.equal(3, panel.visibility.count)
+    assert.truthy(screen(win):find("[+] 150 tool calls completed", 1, true))
+    store:reveal_entry(152)
+    assert.truthy(screen(win):find("after the run", 1, true))
+    store:reveal_entry(121)
+    assert.truthy(screen(win):find("file 120", 1, true))
+    assert.equal(153, panel.visibility.count)
+    panel.close()
+  end)
+
   it("remeasures filtered thoughts and handles a session reset", function()
     local store, prefs = Store:new(), Prefs:new()
     for i = 1, 24 do store:append_entry({kind = "thought", text = "thought " .. i}) end

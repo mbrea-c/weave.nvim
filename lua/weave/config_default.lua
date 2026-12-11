@@ -331,7 +331,7 @@ local ConfigDefault = {
   -- together with whatever inline comments you have written. Add
   -- `auto_send_edits = true` to a preset of your own for the timer-driven one.
   settings = {
-    sidebar = { "show_thoughts", "show_diffs", "transcript_markdown", "follow", "auto_send_edits" },
+    sidebar = { "show_thoughts", "show_diffs", "transcript_markdown", "follow", "collect_tool_calls" },
     defaults = {},
 
     presets = {

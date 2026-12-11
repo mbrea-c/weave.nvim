@@ -52,7 +52,7 @@ local function reading_prompt(props, buf, top)
       end
     end
   end
-  if props.visibility and top <= props.visibility:offset(#history.records) then
+  if props.visibility and top <= props.visibility:offset(props.visibility.count) then
     -- The viewport just jumped to an unpainted band. Its next paint will
     -- supply the actual boundary; never guess with a newer prompt.
     return nil

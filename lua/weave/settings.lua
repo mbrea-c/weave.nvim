@@ -53,6 +53,7 @@ local M = {}
 --- @type weave.settings.Spec[]
 M.SPECS = {
   -- view: what this panel shows
+  { key = "collect_tool_calls", scope = "view", type = "boolean", default = false, label = "Collect tool calls" },
   { key = "show_thoughts", scope = "view", type = "boolean", default = true, label = "Show thinking" },
   { key = "show_diffs", scope = "view", type = "boolean", default = true, label = "Show edit diffs" },
   { key = "transcript_markdown", scope = "view", type = "enum", default = "Formatted", label = "Transcript Markdown" },

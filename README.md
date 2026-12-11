@@ -781,6 +781,7 @@ just three homes:
 | Setting | Scope | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `show_thoughts` | view | boolean | `true` | Render thinking blocks (`;;t`) |
+| `collect_tool_calls` | view | boolean | `false` | Fold consecutive tool calls under a live status summary |
 | `show_diffs` | view | boolean | `true` | Render edit diffs (`;;d`) |
 | `typeset_style` | view | style | Editor colors, automatic fonts | Typeset appearance for this panel |
 | `transcript_markdown` | view | enum | `"Formatted"` | Transcript Markdown selector for Source, Formatted, and Typeset |
@@ -791,6 +792,15 @@ just three homes:
 | `debounce_ms` | session | integer | `7000` | Quiet time before a batch goes out |
 | `edit_gate` | session | boolean | `false` | Refuse the agent's `weave_write`/`weave_edit`/`weave_task_start` while you have edits it has not seen (it calls `weave_check_user_edits` to catch up) |
 | `brief` | session | enum | `"normal"` | The agent's standing instruction profile (see [briefs](#tutor-mode)) |
+
+Turn on **Collect tool calls** in the sidebar to fold consecutive calls. Press
+`<CR>` on the summary to open the group, then on a call's `[+]` to inspect it.
+Closing and reopening the group preserves each call's expansion. When **Show
+thinking** is off, calls separated only by thinking share a group.
+
+Calls awaiting permission stay outside the group until answered. If a provider
+omits the information needed to identify a client-side request, possible matches
+stay visible until it resolves. Find **Auto-send edits** in **Settings** (`;;S`).
 
 **Transcript Markdown** belongs to the panel. **Typeset** renders sent prompts and completed replies inline at the available width. In Editor colors, typeset prompts use `WeaveUserBubble` and replies use `WeavePanelSurface`. Streaming replies use formatted text. A failed entry keeps its text and displays a diagnostic. Tool and permission controls remain interactive. Press `K` on a reply to open its Markdown, select a passage and use your usual feedback action to comment on its exact source bytes. `;;c` still switches between Source and Formatted. Open **Settings**, then **Typeset appearance** under **View**, to choose body, heading and code fonts, size, numbering and colors for this panel. Paper also exposes grain, ink bleed, creases and coffee marks. **Apply** keeps the changes and **Cancel** restores the original style. Set `view.typeset_style` in setup to choose defaults for new panels, for example `{ colors = "Paper", body_font = "serif" }`. Source installations need Pandoc, Typst, Python 3 with Pillow and NumPy, Cairo and librsvg to use Typeset.
 
@@ -1045,7 +1055,7 @@ style want different words, so it is [a markdown file](#agent-prompts).
 
 | `settings` field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `sidebar` | `string[]` | the four view toggles + `auto_send_edits` | Which settings get a permanent sidebar row; everything else lives behind the Settings header |
+| `sidebar` | `string[]` | `show_thoughts`, `show_diffs`, `transcript_markdown`, `follow`, `collect_tool_calls` | Which settings get a permanent sidebar row; everything else lives behind the Settings header |
 | `defaults` | `table` | `{}` | Per-key overrides of the builtin setting defaults (e.g. `{ debounce_ms = 3000 }`) |
 | `briefs` | `table` | `normal`, `tutor` | The `brief` enum's options: `name = { prompt_file = "..." }` (or `prompt = "..."` inline, which wins). Non-default briefs are re-announced to every fresh conversation |
 | `presets` | `list` | `tutor`, `normal` | Settings-window buttons: `{ name = "...", settings = { key = value } }`; each sets ONLY the keys it names |

@@ -52,6 +52,7 @@ describe("weave.settings", function()
       local view = Settings.new_view()
       assert.same({
         show_thoughts = true,
+        collect_tool_calls = false,
         show_diffs = true,
         transcript_markdown = "Formatted",
         typeset_style = { colors = "Editor", page_numbering = false },

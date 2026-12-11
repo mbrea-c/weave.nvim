@@ -137,7 +137,7 @@ function M.mediate(action, title, kind, run, respond, ctx)
     -- sidebar.permission_option_hl.
     client_side = true,
     request = {
-      toolCall = { toolCallId = id, title = title, kind = kind },
+      toolCall = { toolCallId = id, title = title, kind = kind, rawInput = ctx and ctx.args },
       -- Four options, in ACP's own `kind` vocabulary so the sidebar
       -- renderer and the ;;1..;;9 answer keys need no changes. The
       -- "always" pair writes a grant into the permission overlay rather

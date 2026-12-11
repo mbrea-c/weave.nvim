@@ -77,8 +77,8 @@ describe("view.sidebar", function()
     assert.truthy(text:find("[x] Show edit diffs", 1, true))
     assert.truthy(text:find("Markdown:", 1, true) and text:find("Formatted", 1, true))
     assert.truthy(text:find("[x] Follow streaming", 1, true))
-    -- the setup-configured session-scoped row (Config.settings.sidebar)
-    assert.truthy(text:find("[ ] Auto-send edits", 1, true))
+    assert.truthy(text:find("[ ] Collect tool calls", 1, true))
+    assert.falsy(text:find("Auto-send edits", 1, true))
     assert.truthy(text:find("Usage", 1, true))
     assert.truthy(text:find("(no usage yet)", 1, true))
     assert.truthy(text:find("Hint", 1, true))
@@ -95,17 +95,19 @@ describe("view.sidebar", function()
     handle.unmount()
   end)
 
-  it("checks a session-scoped row from the session's settings store", function()
-    -- the sidebar checkbox, the settings window and presets are all doors
-    -- onto the same store; the box has to read the state they write
-    local session_settings = Settings.for_session({})
-    session_settings:set("auto_send_edits", true)
-    local handle = mount_sidebar(SessionStore:new(), nil, session_settings)
-    assert.truthy(text_of(handle.bufnr):find("[x] Auto-send edits", 1, true))
+  it("toggles tool collection for the current view", function()
+    local prefs = Prefs:new()
+    local handle = mount_sidebar(SessionStore:new(), prefs)
+    press_on(handle, "Collect tool calls")
+    assert.is_true(prefs:get("collect_tool_calls"))
+    assert.truthy(text_of(handle.bufnr):find("[x] Collect tool calls", 1, true))
     handle.unmount()
   end)
 
-  it("toggles a session-scoped row into the settings store, not into Prefs", function()
+  it("can still pin Auto-send edits as a session-scoped row", function()
+    local config = require("weave.config").settings
+    local original = config.sidebar
+    config.sidebar = { "auto_send_edits" }
     local prefs = Prefs:new()
     local session_settings = Settings.for_session({})
     local handle = mount.floating(sidebar.SettingsSection, {
@@ -114,6 +116,7 @@ describe("view.sidebar", function()
     }, { width = 34, height = 10 })
 
     press_on(handle, "Auto-send edits")
+    config.sidebar = original
     assert.is_true(session_settings:get("auto_send_edits"))
     -- ...and it did NOT quietly become a view pref
     assert.is_nil(prefs.state.auto_send_edits)

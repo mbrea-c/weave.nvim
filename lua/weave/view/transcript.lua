@@ -13,6 +13,7 @@ local Keys = require("weave.keys")
 local Peek = require("weave.view.peek")
 local Theme = require("weave.view.theme")
 local ToolCall = require("weave.view.tool_call")
+local Groups = require("weave.view.tool_groups")
 local FeedbackSource = require("weave.transcript_feedback")
 
 local function source(props, part, offset)
@@ -276,7 +277,8 @@ end
 function M.ToolCallEntry(_, props)
   return {
     comp = ui.col,
-    props = { widget_mode_target = true, source_entry = source(props, "entry"), on_key = vim.tbl_extend("force", tool_peek_keys(props.block),
+    props = { widget_mode_target = true, style = props.nested and { padding = { left = 2 } } or nil,
+      source_entry = source(props, "entry"), on_key = vim.tbl_extend("force", tool_peek_keys(props.block),
       Keys.on_key("toggle_tool_call", function()
         props.store:toggle_tool_call(props.block.tool_call_id)
       end)) },
@@ -415,12 +417,8 @@ function M.Transcript(ctx, props)
     end
   end, { streaming_tail and tail_i or false })
 
-  -- A pending permission targets one tool call; that call renders as
-  -- "awaiting_permission" regardless of its raw status.
-  local awaiting_id = state.permission
-    and state.permission.request
-    and state.permission.request.toolCall
-    and state.permission.request.toolCall.toolCallId
+  local groups, open, toggle_group = Groups.use(ctx, state, history, prefs)
+  local count = groups and #groups.rows or #state.entries
 
   -- Tail window: render only entries[window_start .. #entries] (the store caps
   -- this on a huge session; the panel slides it while following). Older entries
@@ -431,28 +429,60 @@ function M.Transcript(ctx, props)
   local window_end = math.min(state.window_end or #state.entries, #state.entries)
   local sequences = {}
   if visibility then
-    window_start, window_end = visibility:use_range(ctx, #state.entries, prefs.show_thoughts)
+    visibility.entry_indices = groups and groups.index_of
+    window_start, window_end = visibility:use_range(ctx, count, groups or prefs.show_thoughts)
+  elseif groups then
+    local first_group = groups.group_of[window_start]
+    if first_group and first_group.first == window_start then
+      window_start = first_group.header
+    else
+      window_start = math.max(1, groups.index_of[window_start] or 1)
+    end
+    window_end = groups.index_of[window_end] or 0
   end
   local children = {}
 
+  local function header(group)
+    local function toggle() toggle_group(group) end
+    return {
+      comp = ui.button, key = "tool-group:" .. group.first,
+      props = { theme = false, wrap = true, label = Groups.label(group, groups, open[group.first]),
+        source_entry = source({ store = store, record = history.records[group.first] }, "entry"),
+        on_press = toggle, on_key = Keys.on_key("toggle_tool_call", toggle) },
+    }
+  end
+
   if not visibility and window_start > 1 then
-    local older = window_start - 1
+    local item = groups and groups.rows[window_start] or window_start
+    local first = type(item) == "table" and item.first or item
+    local older = first - 1
     children[#children + 1] = {
       comp = ui.button,
       props = {
         theme = false, -- bare row, no button chrome (like the tool-call header)
         label = { { string.format("▸ %d older messages", older), hl = "@comment" } },
         on_press = function()
-          store:reveal_older()
+          store:reveal_older(first)
         end,
       },
     }
   end
 
-  for i = window_start, window_end do
+  for index = window_start, window_end do
     local prior = #children
+    local item = groups and groups.rows[index] or index
+    local is_header = type(item) == "table"
+    local i = is_header and item.first or item
     local entry = state.entries[i]
-    if entry.kind == "tool_call" then
+    if is_header then
+      children[#children + 1] = header(item)
+    elseif entry.kind == "tool_call" then
+      local group = groups and groups.group_of[i]
+      -- In button mode the bounded slice can begin midway through an open
+      -- group. Keep its disclosure reachable at the start of the slice.
+      if group and not visibility and index == window_start then
+        children[#children + 1] = header(group)
+      end
       local tc = state.tool_calls[entry.tool_call_id]
       if tc then
         children[#children + 1] = {
@@ -467,7 +497,8 @@ function M.Transcript(ctx, props)
             record = store:transcript().records[i], mapped = state.transcript_sources,
             block = tc,
             expanded = state.expanded[entry.tool_call_id] == true,
-            awaiting = awaiting_id == entry.tool_call_id,
+            awaiting = state.awaiting_tool_calls[entry.tool_call_id] == true,
+            nested = group ~= nil,
             show_diff = prefs.show_diffs,
           },
         }
@@ -507,12 +538,12 @@ function M.Transcript(ctx, props)
         },
       }
     end
-    if visibility and #children > prior then sequences[#children] = i end
+    if visibility and #children > prior then sequences[#children] = index end
   end
 
-  if not visibility and window_end < #state.entries then
+  if not visibility and window_end < count then
     children[#children + 1] = { comp = ui.button, props = {
-      theme = false, label = ("Show newer messages (%d)"):format(#state.entries - window_end),
+      theme = false, label = ("Show newer messages (%d)"):format(#state.entries - state.window_end),
       on_press = function() store:follow_window() end,
     } }
   end
@@ -520,14 +551,14 @@ function M.Transcript(ctx, props)
   -- Queued prompts no longer render here: they stack in the prompt block, above
   -- the input box (view/prompt.lua), so you can edit/reorder/cancel them there.
 
-  if state.permission and (not visibility or window_end == #state.entries) then
+  if state.permission and (not visibility or window_end == count) then
     children[#children + 1] = {
       comp = M.PermissionBlock,
       props = { store = store, permission = state.permission, count = state.permission_count },
     }
   end
 
-  if #children == 0 and (not visibility or #state.entries == 0) then
+  if #children == 0 and (not visibility or count == 0) then
     children[1] = { comp = ui.label, props = { text = "(no messages yet)", style = { text_hl = "@comment" } } }
   end
 
