@@ -21,6 +21,7 @@ describe("diagnostics transcript terminal rendering", function()
           require("weave").setup({})
           local store = require("weave.session_store"):new()
           local prefs = require("weave.view.prefs"):new()
+          prefs:set("collect_tool_calls", false)
           prefs:set("follow", false)
           local payload = {
             status = "diagnostics_pending", can_conclude_clean = false,

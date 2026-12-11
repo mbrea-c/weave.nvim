@@ -13,6 +13,7 @@ describe("recorded tool reports in a real terminal", function()
           require("weave").setup({})
           local Store, Tasks = require("weave.session_store"), require("weave.task_store")
           local store, prefs = Store:new(), require("weave.view.prefs"):new()
+          prefs:set("collect_tool_calls", false)
           prefs:set("follow", false)
           local app = require("fibrous.inline.mount").floating(require("weave.view.transcript").Transcript,
             { store = store, prefs = prefs }, { width = vim.o.columns - 4, height = vim.o.lines - 5, mode = "scroll" })

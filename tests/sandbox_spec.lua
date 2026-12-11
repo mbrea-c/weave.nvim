@@ -458,7 +458,8 @@ describe("tool sandbox wrap", function()
 
   it("wrap_shell derives the ACTIVE preset's hull per spawn", function()
     Config.sandbox = { mode = "on" }
-    -- active preset "normal" has no sandbox section: default hull =
+    Permissions.set_active("ask")
+    -- The Ask tool hull uses
     -- project rw, network off
     local cmd, args = Sandbox.wrap_shell("echo hi")
     assert.equal("bwrap", cmd)

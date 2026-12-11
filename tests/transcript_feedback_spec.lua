@@ -17,6 +17,7 @@ describe("first-class transcript feedback", function()
   end)
   local function open(store)
     local prefs = require("weave.view.prefs"):new()
+    prefs:set("collect_tool_calls", false)
     prefs:set("follow", false)
     local app = mount.floating(Transcript, { store = store, prefs = prefs },
       { width = 60, height = 20, mode = "scroll" })

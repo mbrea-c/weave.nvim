@@ -53,6 +53,9 @@ local function PromptActivity(ctx, props)
   else
     text[#text + 1] = { label, hl = hl }
   end
+  if props.on_press then
+    return { comp = ui.button, props = { theme = false, label = text, on_press = props.on_press, height = 1, width = #label + 2 } }
+  end
   return { comp = ui.label, props = { text = text, height = 1, width = #label + 2 } }
 end
 

@@ -54,9 +54,13 @@ local function locate(bufnr, needle)
 end
 
 local function mount_transcript(store, width, prefs)
+  if not prefs then
+    prefs = Prefs:new()
+    prefs:set("collect_tool_calls", false)
+  end
   return mount.floating(
     transcript.Transcript,
-    { store = store, prefs = prefs or Prefs:new() },
+    { store = store, prefs = prefs },
     -- `keys` is what the panel declares for the peek action; routing K to the
     -- entry under the cursor is a mount-level opt, so the specs that press it
     -- have to ask for it too.
@@ -91,6 +95,7 @@ end
 describe("view.transcript entries", function()
   it("visits each rendered entry and skips hidden thoughts", function()
     local store, prefs = SessionStore:new(), Prefs:new()
+    prefs:set("collect_tool_calls", false)
     prefs:set("show_thoughts", true)
     store:append_entry({ kind = "user", text = "first prompt" })
     store:append_entry({ kind = "agent", text = "agent prose" })
@@ -748,7 +753,9 @@ describe("view.transcript memoization", function()
         return { width = 60 }
       end,
     })
-    local root = runtime.create_root(transcript.Transcript, { store = store, prefs = Prefs:new() }, { host = host })
+    local prefs = Prefs:new()
+    prefs:set("collect_tool_calls", false)
+    local root = runtime.create_root(transcript.Transcript, { store = store, prefs = prefs }, { host = host })
     root:render()
 
     local user_node = host.tree.children[1]
@@ -813,6 +820,7 @@ describe("view.transcript prefs", function()
       diff = { old = { "local a = 1" }, new = { "local a = 2" } },
     })
     local prefs = Prefs:new()
+    prefs:set("collect_tool_calls", false)
     local handle = mount_transcript(store, nil, prefs)
 
     prefs:toggle("show_diffs")

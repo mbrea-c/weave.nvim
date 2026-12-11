@@ -24,6 +24,7 @@ describe("entry-wide tool fold keys", function()
 
   local function open()
     local store, prefs = Store:new(), Prefs:new()
+    prefs:set("collect_tool_calls", false)
     prefs:set("follow", false)
     local handle = panel.open({ store = store, prefs = prefs, width = 90, sidebar_width = 15 })
     handles[#handles + 1] = handle

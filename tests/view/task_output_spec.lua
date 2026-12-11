@@ -30,8 +30,10 @@ describe("separate expanded task streams", function()
     store:upsert_tool_call({ tool_call_id = "output", kind = "execute", status = "completed",
       mcp = { server = "clankbox", tool = "weave_task_start" }, input = { command = task.command },
       body = { ("task %d exited (code 0) [weave task: %s]"):format(task.id, task.receipt) } })
+    local prefs = require("weave.view.prefs"):new()
+    prefs:set("collect_tool_calls", false)
     local app = mount.floating(require("weave.view.transcript").Transcript,
-      { store = store, prefs = require("weave.view.prefs"):new() }, { width = 80, height = 26, mode = "scroll" })
+      { store = store, prefs = prefs }, { width = 80, height = 26, mode = "scroll" })
     assert.same({}, buffers())
     store:toggle_tool_call("output")
     local streams = buffers()

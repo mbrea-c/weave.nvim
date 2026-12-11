@@ -14,6 +14,7 @@ describe("tool disclosure terminal interaction", function()
         vim.o.mousetime = 0 -- Scripted clicks are independent, not native double-clicks.
         local store = require("weave.session_store"):new()
         local prefs = require("weave.view.prefs"):new()
+        prefs:set("collect_tool_calls", false)
         prefs:set("follow", false)
         store:upsert_tool_call({
           tool_call_id = "t1", kind = "execute", status = "completed",

@@ -72,6 +72,7 @@ describe("view.permissions_window", function()
     -- the window lists the presets for the mode in force; pin the default
     -- (sandbox on) so the labels under test are the sandboxed four
     Permissions.set_mode("on")
+    Permissions.set_active("ask")
   end)
 
   after_each(function()

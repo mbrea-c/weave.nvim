@@ -10,7 +10,7 @@ describe("view prefs", function()
     local prefs = Prefs:new()
     assert.same({
       show_thoughts = true,
-      collect_tool_calls = false,
+      collect_tool_calls = true,
       show_diffs = true,
       transcript_markdown = "Formatted",
       typeset_style = { colors = "Editor", body_font = "sans-serif", page_numbering = false },

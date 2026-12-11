@@ -30,9 +30,11 @@ local function trimmed(bufnr)
 end
 
 local function mount_transcript(store)
+  local prefs = Prefs:new()
+  prefs:set("collect_tool_calls", false)
   return mount.floating(
     transcript.Transcript,
-    { store = store, prefs = Prefs:new() },
+    { store = store, prefs = prefs },
     { width = 60, height = 20, mode = "scroll" }
   )
 end

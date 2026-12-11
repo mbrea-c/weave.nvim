@@ -63,6 +63,7 @@ describe("tool-call disclosure control", function()
       store:enqueue_permission({ request = { toolCall = { toolCallId = "t1" }, options = {} }, respond = function() end })
     end
     local prefs = Prefs:new()
+    prefs:set("collect_tool_calls", false)
     local app = mount.floating(Transcript.Transcript, { store = store, prefs = prefs },
       { width = width or 60, height = 20, mode = "scroll" })
     apps[#apps + 1] = app

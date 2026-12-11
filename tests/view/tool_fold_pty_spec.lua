@@ -11,6 +11,7 @@ describe("entry-wide tool folds in a real terminal", function()
           dofile("tests/free_cursor.lua")()
           require("weave").setup({})
           local store, prefs = require("weave.session_store"):new(), require("weave.view.prefs"):new()
+          prefs:set("collect_tool_calls", false)
           prefs:set("follow", false)
           local handle = require("weave.view.panel").open({ store = store, prefs = prefs,
             width = vim.o.columns - 2, sidebar_width = 10, prompt_height = 4 })

@@ -51,8 +51,9 @@ describe("permissions engine", function()
       "unsandboxed_edit",
       "unsandboxed_auto",
     }, names)
-    assert.equal("ask", Permissions.active().name)
-    assert.equal("Ask", Permissions.active().label)
+    Permissions.set_mode("on")
+    assert.equal("yolo", Permissions.active().name)
+    assert.equal("YOLO", Permissions.active().label)
   end)
 
   it("unsandboxed_ask asks for ACP requests and allows client-side tools", function()
@@ -246,6 +247,7 @@ describe("permissions engine", function()
 
   it("cycle() walks the effective preset order and notifies subscribers", function()
     Permissions.set_mode("on")
+    Permissions.set_active("ask")
     local fired = 0
     local unsub = Permissions.subscribe(function()
       fired = fired + 1
@@ -279,10 +281,11 @@ describe("permissions engine", function()
   end)
 
   it("set_active rejects unknown presets loudly", function()
+    local before = Permissions.active().name
     assert.has_error(function()
       Permissions.set_active("nonesuch")
     end, "nonesuch")
-    assert.equal("ask", Permissions.active().name)
+    assert.equal(before, Permissions.active().name)
   end)
 end)
 
@@ -625,7 +628,7 @@ describe("permissions sandbox mode", function()
   it("setup with no preference keeps the sandboxed default under mode on", function()
     Permissions.set_mode("on")
     Permissions.setup({})
-    assert.equal("ask", Permissions.active().name)
+    assert.equal("yolo", Permissions.active().name)
   end)
 
   it("setup takes the unsandboxed counterpart when mode is off, and honours a compatible pin", function()

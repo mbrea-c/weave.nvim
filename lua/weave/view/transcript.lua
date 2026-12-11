@@ -305,17 +305,18 @@ function M.PermissionBlock(_, props)
       props = { text = string.format("(1 of %d pending)", props.count), style = { text_hl = "@comment" } },
     }
   end
-  children[#children + 1] = { comp = ui.label, props = { text = one_line(title) } }
+  children[#children + 1] = { comp = ui.paragraph, props = { text = title } }
 
   local buttons = {}
   for _, opt in ipairs(request.options or {}) do
     buttons[#buttons + 1] = {
       comp = ui.button,
       props = {
-        label = opt.name or opt.optionId,
+        label = opt.name or opt.optionId, wrap = true,
         on_press = function()
           -- Pop first, then answer: respond only talks to the agent, queue
           -- management is ours (no double-pop; see the store's queue note).
+          if props.store:get_permission() ~= props.permission then return end
           local head = props.store:pop_permission()
           if head then
             head.respond(opt.optionId)
@@ -335,6 +336,26 @@ function M.PermissionBlock(_, props)
     props = { widget_mode_target = true, style = { border = "rounded", padding = { x = 1 } } },
     children = children,
   }
+end
+
+-- A short split can only show the end of a tall request. The status action
+-- opens the same options in a scrolling popup without unpinning the transcript.
+function M.open_permission(store)
+  local head = store:get_permission()
+  if not head then return end
+  local Float = require("weave.view.float")
+  local unsubscribe
+  local app = Float.mount(M.PermissionBlock, {
+    store = store, permission = head, count = store.state.permission_count,
+  }, { on_unmount = function() if unsubscribe then unsubscribe() end end })
+  unsubscribe = store:subscribe(function(state)
+    if state.permission ~= head then
+      vim.schedule(function()
+        if vim.api.nvim_win_is_valid(app.winid) then app.unmount() end
+      end)
+    end
+  end)
+  return Float.chrome(app, { close = app.unmount, desc = "weave: close permission request" })
 end
 
 -- ── The transcript ───────────────────────────────────────────────────────────
@@ -428,9 +449,10 @@ function M.Transcript(ctx, props)
   local window_start = state.window_start or 1
   local window_end = math.min(state.window_end or #state.entries, #state.entries)
   local sequences = {}
+  local total = count + (state.permission and 1 or 0)
   if visibility then
     visibility.entry_indices = groups and groups.index_of
-    window_start, window_end = visibility:use_range(ctx, count, groups or prefs.show_thoughts)
+    window_start, window_end = visibility:use_range(ctx, total, groups or prefs.show_thoughts)
   elseif groups then
     local first_group = groups.group_of[window_start]
     if first_group and first_group.first == window_start then
@@ -479,7 +501,7 @@ function M.Transcript(ctx, props)
     }
   end
 
-  for index = window_start, window_end do
+  for index = window_start, math.min(window_end, count) do
     local prior = #children
     local item = groups and groups.rows[index] or index
     local is_header = type(item) == "table"
@@ -562,11 +584,12 @@ function M.Transcript(ctx, props)
   -- Queued prompts no longer render here: they stack in the prompt block, above
   -- the input box (view/prompt.lua), so you can edit/reorder/cancel them there.
 
-  if state.permission and (not visibility or window_end == count) then
+  if state.permission and (not visibility or window_end == total) then
     children[#children + 1] = {
-      comp = M.PermissionBlock,
+      comp = M.PermissionBlock, key = "permission-request",
       props = { store = store, permission = state.permission, count = state.permission_count },
     }
+    if visibility then sequences[#children] = total end
   end
 
   if #children == 0 and (not visibility or count == 0) then

@@ -2,6 +2,7 @@ local ui = require("fibrous.inline.components")
 local Width = require("fibrous.inline.width")
 local Theme = require("weave.view.theme")
 
+local HEIGHT = 2
 local TITLE = "Last prompt: "
 
 -- Cut by display cells, not bytes, using the same clusters as the painter.
@@ -75,11 +76,18 @@ return function(ctx, props)
       if not alive or not win or not vim.api.nvim_win_is_valid(win) then return end
       vim.api.nvim_win_call(win, function()
         local view = vim.fn.winsaveview()
-        local text = reading_prompt(props, buf, view.topline)
         local previous = prompt.get()
+        local top = view.topline
+        if props.locked then
+          -- Decide whether the prompt would be visible with the whole transcript
+          -- viewport. The strip itself uses two rows and mustn't change the answer.
+          local available = vim.api.nvim_win_get_height(win) + (previous and HEIGHT or 0)
+          top = math.max(1, vim.api.nvim_buf_line_count(buf) - available + 1)
+        end
+        local text = reading_prompt(props, buf, top)
         if previous == text then return end
         prompt.set(text)
-        if (not previous) ~= (not text) and vim.fn.winsaveview().topline ~= view.topline then
+        if not props.locked and (not previous) ~= (not text) and vim.fn.winsaveview().topline ~= view.topline then
           view.lnum = math.min(view.lnum, view.topline + vim.api.nvim_win_get_height(win) - 1)
           vim.fn.winrestview(view)
         end
@@ -104,14 +112,14 @@ return function(ctx, props)
       unsubscribe()
       vim.api.nvim_del_autocmd(scroll)
     end
-  end, { transcript })
+  end, { transcript, props.locked })
   local text = prompt.get()
   if not text then return nil end
   text = vim.trim((text:gsub("[%c%s]+", " ")))
   return {
     comp = ui.label,
     props = {
-      height = 2,
+      height = HEIGHT,
       fill = function(columns) return preview(text, columns) end,
       style = { hl = Theme.USER_BUBBLE_HL, text_hl = Theme.USER_MSG_HL, padding = { x = 1 } },
     },

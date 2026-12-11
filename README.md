@@ -142,12 +142,14 @@ The panel is **one docked pane** with three regions:
   the task list, running terminal tasks, MCP servers, your pending
   flush (unsent comments and edits), and any pending permission request.
 - **Prompt** has a shaded draft area. The row above it shows activity on the
-  left and the permission preset and pending feedback on the right. A one-cell
-  star pulses from a small spark (⭑) to a heavy eight-pointed star (🟐). A bold highlight sweeps
+  left and the permission preset and pending feedback on the right. A centered 🔒
+  means the transcript is locked to the bottom. Press `;;f` to unlock it and
+  browse history. A one-cell star pulses from a small spark (⭑) to a heavy eight-pointed star (🟐). A bold highlight sweeps
   across the status word in its own color. By default, `Busy` is violet,
   `Thinking` yellow, and `Generating` red. The star rests at `✧ Waiting` in
   muted blue, with a stronger blue when the draft has focus. A steady amber `! Needs approval`
-  marks a pending request.
+  marks a pending request. Activate it to read and answer the full request in a
+  scrollable popup, even in a short split.
 
 Closing the pane (`:q` / `<C-w>q`) closes the panel but **leaves the session
 running** — reopen with `:Weave`.
@@ -156,9 +158,11 @@ running** — reopen with `:Weave`.
 
 The centered **Overview** button uses fibrous's themed `[ Overview ]` button
 style and stays at the bottom of the sidebar, even when the window is too short
-for its contents. The body above it is clipped in the same buffer,
-not independently scrollable, and hidden controls cannot receive hover or
-activation or enter Tab/jump navigation.
+for its contents. The sidebar clips its body above the button. Hidden controls
+are excluded from hover, activation and Tab/jump navigation.
+
+Below `view.sidebar_min_width` (64 columns by default), the sidebar hides and
+the same button appears below the draft. Widening the split restores the sidebar.
 
 Activate the button or press **`;;o`** in normal mode anywhere in the panel
 (including the transcript and prompt input) to open a scrollable popup containing
@@ -222,7 +226,7 @@ field in the `keys` config table, so any of them can be rebound or disabled
 | `;;t` | `toggle_thoughts` | Toggle thinking blocks |
 | `;;d` | `toggle_diffs` | Toggle edit diffs |
 | `;;c` | `toggle_conceal` | Switch transcript Markdown between Source and Formatted |
-| `;;f` | `toggle_follow` | Toggle follow-streaming (auto-scroll) |
+| `;;f` | `toggle_follow` | Toggle the transcript scroll lock |
 | `;;S` | `open_settings` | Open the [settings window](#settings) |
 | `;;o` | `open_overview` | Open the scrollable [Overview popup](#overview) |
 | `;;p` | `cycle_permission_mode` | Cycle permission preset |
@@ -310,7 +314,9 @@ whose bookkeeping is the agent's own and leaves weave's store untouched.
 
 `;;p` cycles the active preset. Its name and color appear in the draft header.
 Nine builtins ship: four shapes, once per [sandbox mode](#sandbox),
-plus **YOLO** for the sandbox being on.
+plus **YOLO** for the sandbox being on. New sandboxed sessions default to YOLO.
+With the agent sandbox off, the default is Ask. An explicit permission preset
+takes precedence.
 
 | | with the sandbox **on** (default) | with it **off** |
 |---|---|---|
@@ -781,11 +787,11 @@ just three homes:
 | Setting | Scope | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `show_thoughts` | view | boolean | `true` | Render thinking blocks (`;;t`) |
-| `collect_tool_calls` | view | boolean | `false` | Fold consecutive tool calls under a live status summary |
+| `collect_tool_calls` | view | boolean | `true` | Fold consecutive tool calls under a live status summary |
 | `show_diffs` | view | boolean | `true` | Render edit diffs (`;;d`) |
 | `typeset_style` | view | style | Editor colors, `sans-serif` body | Typeset appearance for this panel |
 | `transcript_markdown` | view | enum | `"Formatted"` | Transcript Markdown selector for Source, Formatted, and Typeset |
-| `follow` | view | boolean | `true` | Follow streaming (`;;f`) |
+| `follow` | view | boolean | `true` | Lock scrolling to the bottom (`;;f`) |
 | `track_edits` | global | boolean | `false` | Collect the USER's edits into the revision log (one log per editor, hence global) |
 | `flush_with_next_message` | session | boolean | `true` | Attach pending comments and tracked edits when you submit from the prompt |
 | `auto_send_edits` | session | boolean | `false` | Send this conversation debounced squashed diffs of your edits |
@@ -793,7 +799,7 @@ just three homes:
 | `edit_gate` | session | boolean | `false` | Refuse the agent's `weave_write`/`weave_edit`/`weave_task_start` while you have edits it has not seen (it calls `weave_check_user_edits` to catch up) |
 | `brief` | session | enum | `"normal"` | The agent's standing instruction profile (see [briefs](#tutor-mode)) |
 
-Turn on **Collect tool calls** in the sidebar to fold consecutive calls. Press
+**Collect tool calls** folds consecutive calls by default. Press
 `<CR>` on the group's `[+]` to open it or `[-]` to close it. Each call has its
 own `[+]` for inspecting details. The group disclosure and counts use
 `WeaveToolGroupSummary`, which defaults to blue on both light and dark themes.
@@ -1028,14 +1034,15 @@ arrives. To print the exact path for the current Neovim:
 :lua print(vim.fn.stdpath("state") .. "/weave/acp-unrecognized.jsonl")
 ```
 
-`view` sets the panel's default geometry; a per-call `open`/`toggle` opt (below)
-overrides it for that panel.
+Use `view` to set the panel defaults. Each `open` or `toggle` call can override
+`width`, `sidebar_width` and `prompt_height` for that panel.
 
 | `view` field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `content_visibility` | `string` | `"button"` | `"auto"` opts into viewport rendering; offscreen native buffer rows are blank |
 | `width` | `integer` | `100` | Total docked panel width (columns) |
 | `sidebar_width` | `integer` | `30` | Sidebar column width (clamped to at most half the panel) |
+| `sidebar_min_width` | `integer` | `64` | Minimum Weave split width in columns for displaying the sidebar |
 | `prompt_height` | `integer` | `6` | Resting height including the status row and five editable rows. The draft grows with its content, up to 8 text rows by default. |
 
 `edits` configures how edit batches reach the agent (whether they do at all is
@@ -1786,7 +1793,7 @@ default raw rendering for unsupported tools remain unchanged.
 ```lua
 require("weave").setup({
   permissions = {
-    preset = "ask",              -- active at startup (unset = ask, or unsandboxed_ask with the sandbox off)
+    preset = "ask",              -- active at startup (unset = yolo, or unsandboxed_ask with the sandbox off)
                                  -- a pinned preset must suit the configured mode, or setup errors
     presets = {                  -- the "setup" preset source
       {

@@ -91,7 +91,7 @@ local HINTS = {
   "<CR> on [+]/[-] toggles a tool call; za works anywhere in the entry",
   "<C-s> queues · <C-x> steers after tools finish · <C-S-x> interrupts now",
   "<C-c> cancels the running turn",
-  ";;t thinking · ;;d edit diffs · ;;c prettify markdown · ;;f follow",
+  ";;t thinking · ;;d edit diffs · ;;c prettify markdown · ;;f lock scrolling",
   "Prompts sent mid-turn are queued and run when the turn ends",
   ";;1..;;9 answer a permission prompt by its option number",
   ";;p cycles permission presets",

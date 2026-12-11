@@ -604,6 +604,13 @@ function M.open_overview(props)
   })
 end
 
+function M.OverviewButton(_, props)
+  return { comp = ui.button, props = {
+    label = "Overview", height = 1, align_self = "center",
+    on_press = props.on_overview or function() M.open_overview(props) end,
+  } }
+end
+
 --- Keep the footer in normal layout while clipping the growing body above it.
 --- @param props { sidebar_width: integer, store: weave.store.SessionStore, prefs: weave.settings.Store, session?: table, session_settings?: weave.settings.Store, on_details?: fun(), on_overview?: fun() }
 function M.Sidebar(_, props)
@@ -619,15 +626,7 @@ function M.Sidebar(_, props)
         props = { grow = 1, overflow = "hidden" },
         children = { { comp = M.Sections, props = props } },
       },
-      {
-        comp = ui.button,
-        props = {
-          label = "Overview",
-          height = 1,
-          align_self = "center",
-          on_press = props.on_overview or function() M.open_overview(props) end,
-        },
-      },
+      { comp = M.OverviewButton, props = props },
     },
   }
 end

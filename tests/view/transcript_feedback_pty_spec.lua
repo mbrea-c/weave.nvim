@@ -12,6 +12,7 @@ describe("transcript feedback in a real terminal", function()
           local Store, Feedback = require("weave.session_store"), require("weave.feedback")
           local Draft = require("weave.feedback_store")
           local store, prefs = Store:new(), require("weave.view.prefs"):new()
+          prefs:set("collect_tool_calls", false)
           prefs:set("follow", false)
           store:append_entry({ kind = "agent", text = "Before **selected 界é** and more text to wrap across lines." })
           local app = require("fibrous.inline.mount").floating(require("weave.view.transcript").Transcript,

@@ -69,7 +69,9 @@ describe("diagnostics transcript renderer", function()
     local store = SessionStore:new()
     store:upsert_tool_call(tc)
     if expanded then store:toggle_tool_call(tc.tool_call_id) end
-    local handle = mount.floating(Transcript.Transcript, { store = store, prefs = Prefs:new() },
+    local prefs = Prefs:new()
+    prefs:set("collect_tool_calls", false)
+    local handle = mount.floating(Transcript.Transcript, { store = store, prefs = prefs },
       { width = width or 100, height = 22, mode = "scroll" })
     handles[#handles + 1] = handle
     local function text()

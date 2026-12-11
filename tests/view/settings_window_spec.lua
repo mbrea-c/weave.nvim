@@ -114,7 +114,7 @@ describe("view.settings_window", function()
 
     assert.truthy(text:find("View — this panel", 1, true))
     assert.truthy(text:find("[x] Show thinking", 1, true))
-    assert.truthy(text:find("[x] Follow streaming", 1, true))
+    assert.truthy(text:find("[x] Lock scrolling", 1, true))
     assert.truthy(text:find("Typeset appearance", 1, true))
 
     assert.truthy(text:find("Global — this editor", 1, true))

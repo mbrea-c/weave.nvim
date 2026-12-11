@@ -276,12 +276,15 @@ describe("weave entrypoint", function()
   end)
 
   it("activating the sidebar's Session section opens details for the tab's session", function()
+    local view = require("weave.config").view
+    local threshold = view.sidebar_min_width
+    view.sidebar_min_width = 40
     local get = function(_n, on_ready)
       local c = fake_client()
       on_ready(c)
       return c
     end
-    weave.open({ get_instance = get, width = 45 })
+    weave.open({ get_instance = get, width = 72 })
     pump()
 
     -- the sidebar renders in the panel's root canvas: activate the meta block
@@ -300,6 +303,7 @@ describe("weave entrypoint", function()
     press("q")
     assert.is_nil(win_with("Session details"))
     weave.stop()
+    view.sidebar_min_width = threshold
     pump()
   end)
 

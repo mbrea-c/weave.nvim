@@ -15,6 +15,7 @@
 --- @class weave.ViewConfig Default panel geometry; a per-open opts value overrides.
 --- @field width integer Total docked panel width (columns)
 --- @field sidebar_width integer Sidebar column width (clamped to at most half the panel)
+--- @field sidebar_min_width integer Minimum panel width in columns for showing the sidebar
 --- @field prompt_height integer Prompt input height (rows)
 --- @field content_visibility "button"|"auto" Transcript history navigation
 --- @field typeset_style table Font and appearance settings for typeset transcript entries
@@ -51,7 +52,7 @@
 --- @field presets weave.settings.Preset[] Buttons in the settings window; each sets ONLY the keys it names
 
 --- @class weave.PermissionsConfig The client-side permission engine (weave.permissions)
---- @field preset? string Active preset at startup; unset = "ask", or its unsandboxed_* variant when the sandbox is off
+--- @field preset? string Active preset at startup; unset = "yolo" with sandbox on, "unsandboxed_ask" with sandbox off
 --- @field presets? weave.permissions.Preset[] Additional presets (the setup source; shadow builtins by name)
 
 --- @class weave.SandboxConfig Confinement for the spawned agent process (weave.sandbox; bwrap backend, Linux-only, degrades to "off" elsewhere)
@@ -91,6 +92,7 @@ local ConfigDefault = {
   view = {
     width = 100,
     sidebar_width = 30,
+    sidebar_min_width = 64,
     prompt_height = 6, -- status row plus five editable rows
     content_visibility = "button",
     typeset_style = { colors = "Editor", body_font = "sans-serif" },
@@ -269,11 +271,8 @@ local ConfigDefault = {
   -- Rule shape: { tool = "<glob>", resource = "<glob>"|nil, decision =
   -- "allow"|"deny"|"ask" } — see lua/weave/permissions.lua for the action
   -- vocabulary (acp:<kind>, weave:<tool>, mcp:<tool>, <plugin>:<tool>).
-  -- `preset` is deliberately UNSET here rather than defaulted to "ask": an
-  -- absent value means "no preference", which is what lets the mode actually
-  -- in force pick the matching variant (`ask` sandboxed, `unsandboxed_ask`
-  -- with the sandbox off). Setting it pins the choice, and a preset written
-  -- for the other mode is then a loud error rather than a silent swap.
+  -- An unset preset selects YOLO with the agent sandbox on and Ask with it off.
+  -- An explicit preset must be compatible with the active sandbox mode.
   permissions = {
     presets = {},
   },

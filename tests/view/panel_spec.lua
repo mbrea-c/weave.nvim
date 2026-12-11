@@ -33,7 +33,7 @@ local function open_panel(opts)
   opts = opts or {}
   opts.store = opts.store or SessionStore:new()
   opts.prefs = opts.prefs or Prefs:new()
-  opts.width = opts.width or 45
+  opts.width = opts.width or 68
   return panel.open(opts), opts.store, opts.prefs
 end
 
@@ -80,6 +80,9 @@ describe("view.panel shell", function()
   end)
 
   it("opens ONE docked pane; the transcript is a container, the sidebar inline", function()
+    local view = require("weave.config").view
+    local threshold = view.sidebar_min_width
+    view.sidebar_min_width = 40
     local before_panes = pane_count()
     local before_wins = #vim.api.nvim_list_wins()
     local handle, store = open_panel()
@@ -98,25 +101,27 @@ describe("view.panel shell", function()
     assert.equal(before_panes + 1, pane_count())
 
     handle.close()
+    view.sidebar_min_width = threshold
     assert.equal(before_wins, #vim.api.nvim_list_wins())
   end)
 
   it("resolves panel geometry from Config.view, per-open opts still winning", function()
     local Config = require("weave.config")
+    local threshold = Config.view.sidebar_min_width
+    Config.view.sidebar_min_width = 40
     -- the geometry defaults live in config now (view-configurable)
     assert.equal(30, Config.view.sidebar_width)
 
-    -- no per-open sidebar_width: the panel takes it from Config.view (width wide
-    -- enough that the half-panel clamp doesn't bite)
+    -- A fresh open clamps the configured size to the available split.
     local h1 = panel.open({ store = SessionStore:new(), prefs = Prefs:new(), width = 120 })
-    assert.equal(30, h1.sidebar_width)
+    assert.equal(math.min(30, math.floor(h1.width / 2)), h1.sidebar_width)
     h1.close()
 
     -- a config override is picked up by a fresh open with no per-open opt
     local saved = Config.view.sidebar_width
     Config.view.sidebar_width = 42
     local h2 = panel.open({ store = SessionStore:new(), prefs = Prefs:new(), width = 120 })
-    assert.equal(42, h2.sidebar_width)
+    assert.equal(math.min(42, math.floor(h2.width / 2)), h2.sidebar_width)
     h2.close()
     Config.view.sidebar_width = saved
 
@@ -124,6 +129,7 @@ describe("view.panel shell", function()
     local h3 = panel.open({ store = SessionStore:new(), prefs = Prefs:new(), width = 120, sidebar_width = 18 })
     assert.equal(18, h3.sidebar_width)
     h3.close()
+    Config.view.sidebar_min_width = threshold
   end)
 
   it("close from OUTSIDE the panel leaves focus where it is", function()
@@ -259,7 +265,8 @@ describe("view.panel shell", function()
   end)
 
   it("<CR> on a tool-call disclosure toggles it, through the container's interaction layer", function()
-    local handle, store = open_panel()
+    local handle, store, prefs = open_panel()
+    prefs:set("collect_tool_calls", false)
     store:upsert_tool_call({ tool_call_id = "t1", kind = "execute", argument = "ls -la", status = "pending" })
 
     -- find the header row inside the transcript buffer
@@ -283,7 +290,8 @@ describe("view.panel shell", function()
   end)
 
   it("toggling a tool call keeps the cursor on its header (follow ignores visibility flips)", function()
-    local handle, store = open_panel()
+    local handle, store, prefs = open_panel()
+    prefs:set("collect_tool_calls", false)
     store:append_entry({ kind = "agent", text = "some earlier prose" })
     store:upsert_tool_call({
       tool_call_id = "t1",
@@ -351,8 +359,8 @@ describe("view.panel shell", function()
     -- the editor-global engine)
     Permissions.set_mode("on")
     press(";;p")
-    -- ask -> read_only, the next preset available under the sandbox mode
-    assert.equal("read_only", Permissions.active().name)
+    -- Cycling from YOLO returns to the first sandboxed preset.
+    assert.equal("ask", Permissions.active().name)
     Permissions._reset()
     handle.close()
   end)

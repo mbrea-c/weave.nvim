@@ -162,6 +162,7 @@ describe("viewport transcript", function()
     ToolCall.reset()
     require("weave.view.renderers.task").install()
     local store, prefs = seeded(), Prefs:new()
+    prefs:set("collect_tool_calls", false)
     store:upsert_tool_call({ tool_call_id = "viewport-task", kind = "execute", status = "completed",
       mcp = { server = "clankbox", tool = "weave_task_start" },
       input = { command = "printf viewport" }, output = { stdout = "viewport stdout", stderr = "viewport stderr" } })

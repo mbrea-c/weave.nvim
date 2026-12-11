@@ -19,6 +19,7 @@ describe("expanded tool views in a real terminal", function()
           require("weave").setup({})
           local Store, Tasks = require("weave.session_store"), require("weave.task_store")
           local store, prefs = Store:new(), require("weave.view.prefs"):new()
+          prefs:set("collect_tool_calls", false)
           prefs:set("follow", false)
           local owner = { get_store = function() return store end,
             permissions = function() return { current_mode = function() return "off" end } end }

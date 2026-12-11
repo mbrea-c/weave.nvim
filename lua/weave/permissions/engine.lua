@@ -510,7 +510,7 @@ function Engine.new(scoped, catalogue)
   local setup_presets = {}
   --- @type weave.permissions.Preset[] from save_preset(); shadows both
   local runtime_presets = {}
-  local active_name = "ask"
+  local active_name
   --- @type weave.permissions.Rule[] the grant overlay; consulted BEFORE the active preset
   local overlay = {}
   --- @type weave.permissions.SandboxBind[] elevation grants: binds ADDED to the
@@ -859,7 +859,8 @@ function Engine.new(scoped, catalogue)
   --- @return weave.permissions.Preset
   function M.active()
     if scoped and active_snapshot and active_snapshot.name == active_name then return active_snapshot end
-    local preset = M.get(active_name) or M.available()[1] or find(BUILTIN, "ask")
+    local name = active_name or (M.current_mode() == "on" and "yolo" or "unsandboxed_ask")
+    local preset = M.get(name) or M.available()[1] or find(BUILTIN, "ask")
     if scoped then
       active_name = preset.name
       active_snapshot = own(preset, preset.source)
@@ -954,7 +955,7 @@ function Engine.new(scoped, catalogue)
   function M.set_mode(mode)
     local changed = current_mode ~= mode
     current_mode = mode
-    if mode and not M.preset_allowed(M.active(), mode) then
+    if mode and active_name and not M.preset_allowed(M.active(), mode) then
       local was = active_name
       active_name = counterpart(active_name, mode) or (M.available(mode)[1] or {}).name or active_name
       active_snapshot = nil
@@ -981,9 +982,9 @@ function Engine.new(scoped, catalogue)
     if #list == 0 then
       return M.active()
     end
-    local idx = 0
+    local idx, active = 0, M.active().name
     for i, p in ipairs(list) do
-      if p.name == active_name then
+      if p.name == active then
         idx = i
         break
       end
@@ -1403,10 +1404,8 @@ function Engine.new(scoped, catalogue)
         )
       end
       active_name = cfg.preset
-    elseif not M.preset_allowed(M.active(), mode) then
-      -- No stated preference and the default preset belongs to the other
-      -- world: take its counterpart (ask <-> unsandboxed_ask), which is
-      -- the same policy shape written for the mode actually in force.
+    elseif active_name and not M.preset_allowed(M.active(), mode) then
+      -- Keep an existing choice compatible with the configured sandbox mode.
       active_name = counterpart(active_name, mode) or (M.available(mode)[1] or {}).name or active_name
     end
     notify()
@@ -1422,7 +1421,7 @@ function Engine.new(scoped, catalogue)
     bind_overlay = {}
     network_granted = false
     tool_sandbox_disabled = false
-    active_name = "ask"
+    active_name = nil
     project_root = nil
     current_mode = nil
     subscribers = {}

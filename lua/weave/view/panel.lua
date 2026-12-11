@@ -54,7 +54,8 @@ end
 --- The panel component: a pure function of its props (everything stateful
 --- lives in the store/prefs; the on_create hooks are fibrous's creation-time
 --- escape hatches handing the shell the transcript float and input buffer).
-local function Panel(_, props)
+local function Panel(ctx, props)
+  local locked = require("weave.view.use_store")(ctx, props.prefs).follow
   return {
     comp = ui.row,
     props = {},
@@ -64,7 +65,7 @@ local function Panel(_, props)
         props = { grow = 1 },
         children = {
           { comp = LastPrompt, memo = true, props = {
-            store = props.store, transcript = props.transcript, visibility = props.visibility,
+            store = props.store, transcript = props.transcript, visibility = props.visibility, locked = locked,
           } },
           {
             comp = ui.container,
@@ -73,7 +74,7 @@ local function Panel(_, props)
             -- padded line's trailing newline) can't drift the content right.
             -- The visibility model restores logical item + row on remeasurement.
             -- A second keyed reanchor would move the viewport again after paint.
-            props = { grow = 1, scroll_x = false, widget_mode_opaque = true, anchor = not props.visibility,
+            props = { grow = 1, scroll_x = false, widget_mode_opaque = true, anchor = not locked and not props.visibility,
               on_create = props.on_transcript_create },
             children = {
               { comp = Transcript, props = { store = props.store, prefs = props.prefs, visibility = props.visibility, base_dir = props.base_dir } },
@@ -84,6 +85,8 @@ local function Panel(_, props)
             props = {
               store = props.store,
               height = props.prompt_height,
+              locked = locked, width = props.width - props.sidebar_width,
+              on_review_permission = props.on_review_permission,
               on_submit = props.on_submit,
               on_steer = props.on_steer,
               on_interrupt_and_send = props.on_interrupt_and_send,
@@ -91,9 +94,10 @@ local function Panel(_, props)
               on_create = props.on_prompt_create,
             },
           },
+          props.sidebar_width == 0 and { comp = SidebarView.OverviewButton, props = props } or nil,
         },
       },
-      {
+      props.sidebar_width > 0 and {
         comp = Sidebar,
         props = {
           sidebar_width = props.sidebar_width,
@@ -104,7 +108,7 @@ local function Panel(_, props)
           on_details = props.on_session_details,
           on_overview = props.on_overview,
         },
-      },
+      } or nil,
     },
   }
 end
@@ -142,8 +146,11 @@ function M.open(opts)
 
   -- Geometry: a per-open opt wins, else the configured default (Config.view).
   local width = opts.width or Config.view.width
-  -- The sidebar never eats more than half the panel.
-  local sidebar_width = math.min(opts.sidebar_width or Config.view.sidebar_width, math.floor(width / 2))
+  local sidebar_size = opts.sidebar_width or Config.view.sidebar_width
+  local function sidebar_at(cols)
+    if cols < Config.view.sidebar_min_width then return 0 end
+    return math.min(sidebar_size, math.floor(cols / 2))
+  end
   local prompt_height = opts.prompt_height or Config.view.prompt_height
 
   local function open_overview()
@@ -163,19 +170,21 @@ function M.open(opts)
   local transcript = {}
   local input_bufnr
 
-  local app = mount.split(Panel, {
+  local panel_props = {
+    width = width,
     base_dir = opts.session and opts.session.permissions and opts.session:permissions().project_root() or vim.fn.getcwd(),
     visibility = visibility,
     transcript = transcript,
     store = store,
     prefs = prefs,
-    sidebar_width = sidebar_width,
+    sidebar_width = sidebar_at(width),
     prompt_height = prompt_height,
     on_submit = on_submit,
     on_steer = on_steer,
     on_interrupt_and_send = opts.on_interrupt_and_send,
     on_session_details = opts.on_session_details,
     on_overview = open_overview,
+    on_review_permission = function() TranscriptView.open_permission(store) end,
     session = opts.session,
     session_settings = opts.session_settings,
     on_transcript_create = function(bufnr, winid)
@@ -189,7 +198,8 @@ function M.open(opts)
     on_prompt_create = function(bufnr)
       input_bufnr = bufnr
     end,
-  }, {
+  }
+  local app = mount.split(Panel, panel_props, {
     split = { direction = "vertical", position = "right", size = width },
     -- render into the pane's own buffer rather than under a covering float:
     -- one fewer window in the layout (measured: 5 -> 4), and a resize
@@ -207,6 +217,19 @@ function M.open(opts)
   local closing = false
   local open = true
   local unsubscribe_store, unsubscribe_prefs
+
+  local handle = {}
+  local function resize()
+    if not open or not vim.api.nvim_win_is_valid(app.host_winid) then return end
+    local cols = vim.api.nvim_win_get_width(app.host_winid)
+    handle.width, handle.sidebar_width = cols, sidebar_at(cols)
+    if cols ~= panel_props.width then
+      panel_props = vim.tbl_extend("force", panel_props, { width = cols, sidebar_width = handle.sidebar_width })
+      app.set_props(panel_props)
+    end
+  end
+  resize()
+  vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, { group = group, callback = resize })
 
   local function close()
     if closing then
@@ -238,24 +261,56 @@ function M.open(opts)
     end
   end
 
-  -- ── Follow-mode autoscroll ──────────────────────────────────────────────
-  -- The transcript container's buffer grows; its float stays where it was.
-  -- Follow pins the float to the bottom while content streams in: one
-  -- deferred scroll per burst (the store notifies synchronously per
-  -- mutation, AFTER the re-render its use_store subscribers trigger).
+  -- Keep the last screenful in view. Moving the cursor among its controls is
+  -- fine, including the buttons on a pending permission request.
   local scroll_pending = false
-  local function follow_to_bottom()
-    if scroll_pending then
-      return
+  local function pin()
+    local win = transcript.winid
+    if not open or not prefs.state.follow or not vim.api.nvim_win_is_valid(win) then return end
+    local last = vim.api.nvim_buf_line_count(transcript.bufnr)
+    local height = vim.api.nvim_win_get_height(win)
+    local top = math.max(1, last - height + 1)
+    if vim.fn.getwininfo(win)[1].topline ~= top then
+      vim.api.nvim_win_call(win, function()
+        local view = vim.fn.winsaveview()
+        if view.lnum < top then view.lnum, view.col = last, 0 end
+        view.topline = top
+        vim.fn.winrestview(view)
+      end)
     end
+    if visibility and (not visibility.tail or visibility.top ~= top - 1 or visibility.height ~= height) then
+      visibility:refresh()
+    end
+  end
+  local function schedule_pin()
+    if scroll_pending or not open or not prefs.state.follow then return end
     scroll_pending = true
     vim.schedule(function()
       scroll_pending = false
-      if open and prefs.state.follow and transcript.winid and vim.api.nvim_win_is_valid(transcript.winid) then
-        local last = vim.api.nvim_buf_line_count(transcript.bufnr)
-        pcall(vim.api.nvim_win_set_cursor, transcript.winid, { last, 0 })
-      end
+      pin()
     end)
+  end
+  vim.api.nvim_create_autocmd({ "WinScrolled", "WinResized" }, {
+    group = group, callback = function(ev)
+      local win = transcript.winid
+      if tonumber(ev.match) == win or vim.v.event[tostring(win)] or vim.tbl_contains(vim.v.event.windows or {}, win) then
+        schedule_pin()
+      end
+    end,
+  })
+  vim.api.nvim_buf_attach(transcript.bufnr, false, {
+    on_lines = function(_, _, _, _, old_end, new_end)
+      if not open then return true end
+      if old_end ~= new_end then schedule_pin() end
+    end,
+  })
+  local original_scrolloff = vim.api.nvim_get_option_value("scrolloff", { win = transcript.winid, scope = "local" })
+  local function set_lock(locked)
+    vim.wo[transcript.winid].scrolloff = locked and 0 or original_scrolloff
+    if locked then
+      if not visibility then store:follow_window() end
+      schedule_pin()
+    end
   end
   local function reveal(sequence)
     -- A collected transcript measures group headers and visible members.
@@ -272,8 +327,8 @@ function M.open(opts)
     local request = state.reveal_request
     local jump = visibility and request and request ~= followed.reveal_request
     followed = state
-    if jump then reveal(request.sequence) end
-    if content and prefs.state.follow then
+    if jump and not prefs.state.follow then reveal(request.sequence) end
+    if prefs.state.follow and (content or state.window_end) then
       -- Slide the transcript's tail window forward as content arrives. Only
       -- while following (view pinned to the bottom): the entries that fall out
       -- the top are off-screen, so the collapse is invisible. Scrolled up, we
@@ -281,16 +336,15 @@ function M.open(opts)
       -- follow_window is a store mutation; its re-entrant notify sees no content
       -- change (same entries table) and is change-guarded, so it can't loop.
       if not visibility then store:follow_window() end
-      follow_to_bottom()
     end
   end)
-  -- Flipping follow ON jumps to the bottom immediately.
   local was_following = prefs.state.follow
+  set_lock(was_following)
   unsubscribe_prefs = prefs:subscribe(function(state)
-    if state.follow and not was_following then
-      follow_to_bottom()
+    if state.follow ~= was_following then
+      was_following = state.follow
+      set_lock(state.follow)
     end
-    was_following = state.follow
   end)
 
   if visibility and store.state.reveal_request and not prefs.state.follow then
@@ -386,22 +440,20 @@ function M.open(opts)
     })
   end
 
-  return {
+  handle = vim.tbl_extend("force", handle, {
     bufnr = app.bufnr,
     winid = app.winid,
     host_winid = app.host_winid,
     transcript = transcript,
     visibility = visibility,
-    -- the resolved geometry the panel opened with (post config-fallback + clamp)
-    width = width,
-    sidebar_width = sidebar_width,
     prompt_height = prompt_height,
     focus_prompt = focus_prompt,
     close = close,
     is_open = function()
       return open
     end,
-  }
+  })
+  return handle
 end
 
 return M

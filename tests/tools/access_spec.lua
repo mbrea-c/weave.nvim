@@ -27,6 +27,7 @@ describe("weave_request_access", function()
     -- elevations are a mode-on concept, and the sandboxed presets the
     -- assertions below select belong to that mode
     Permissions.set_mode("on")
+    Permissions.set_active("ask")
     Gate._ask_store = function()
       return fake_store()
     end

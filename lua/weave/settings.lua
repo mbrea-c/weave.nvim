@@ -53,12 +53,12 @@ local M = {}
 --- @type weave.settings.Spec[]
 M.SPECS = {
   -- view: what this panel shows
-  { key = "collect_tool_calls", scope = "view", type = "boolean", default = false, label = "Collect tool calls" },
+  { key = "collect_tool_calls", scope = "view", type = "boolean", default = true, label = "Collect tool calls" },
   { key = "show_thoughts", scope = "view", type = "boolean", default = true, label = "Show thinking" },
   { key = "show_diffs", scope = "view", type = "boolean", default = true, label = "Show edit diffs" },
   { key = "transcript_markdown", scope = "view", type = "enum", default = "Formatted", label = "Transcript Markdown" },
   { key = "typeset_style", scope = "view", type = "style", default = require("weave.config_default").view.typeset_style, label = "Typeset appearance" },
-  { key = "follow", scope = "view", type = "boolean", default = true, label = "Follow streaming" },
+  { key = "follow", scope = "view", type = "boolean", default = true, label = "Lock scrolling" },
   -- global: the revision log is editor-wide, so its switch is too
   { key = "track_edits", scope = "global", type = "boolean", default = false, label = "Track user edits" },
   -- session: how this conversation relates to the user's edits

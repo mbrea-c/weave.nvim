@@ -423,11 +423,16 @@ function M.Prompt(ctx, props)
   local status = state.permission and "awaiting" or state.status
   local name = preset.label or preset.name
   local preset_hl = Theme.PROMPT_PRESET_HL[preset.name] or Theme.PROMPT_PRESET_HL.ask
+  local activity = { comp = PromptActivity, memo = true, props = {
+    status = status, focused = focused.get(), on_press = state.permission and props.on_review_permission,
+  } }
+  local icon = "🔒"
+  local left_width = props.locked and math.max(0, math.floor((props.width - vim.fn.strdisplaywidth(icon)) / 2))
   local header = {
     comp = ui.row, key = "prompt-header",
-    props = { height = 1, gap = 1, style = { hl = Theme.PROMPT_HEADER_HL } },
+    props = { height = 1, gap = props.locked and 0 or 1, style = { hl = Theme.PROMPT_HEADER_HL } },
     children = {
-      { comp = PromptActivity, memo = true, props = { status = status, focused = focused.get() } },
+      left_width and { comp = ui.col, props = { width = left_width, overflow = "hidden" }, children = { activity } } or activity,
       { comp = ui.label, props = { grow = 1, fill = function(width)
         local metadata = ellipsize(name, width)
         local available = width - vim.api.nvim_strwidth(metadata)
@@ -443,6 +448,9 @@ function M.Prompt(ctx, props)
       end } },
     },
   }
+  if props.locked then
+    table.insert(header.children, 2, { comp = ui.label, props = { text = icon } })
+  end
   local function set_focus(on)
     if st.winid and vim.api.nvim_win_is_valid(st.winid) then
       Theme.apply_surface(st.winid, on and Theme.PROMPT_FOCUSED_HL or Theme.PROMPT_HL)

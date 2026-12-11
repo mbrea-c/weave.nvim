@@ -249,6 +249,7 @@ describe("view.prompt", function()
     local store = SessionStore:new()
     local handle = mount_prompt(store)
     Permissions.set_mode("on")
+    Permissions.set_active("ask")
     local ask = highlight_at(handle.bufnr, "Ask")
     local auto_fg = vim.api.nvim_get_hl(0, { name = Theme.PROMPT_PRESET_HL.auto, link = false }).fg
     assert.is_not_nil(ask.fg)

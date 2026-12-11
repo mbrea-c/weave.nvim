@@ -10,7 +10,9 @@ local transcript = require("weave.view.transcript")
 
 local function render(options, count)
   local answered = {}
+  local permission = { request = { toolCall = { title = "weave tool read" }, options = options } }
   local store = {
+    get_permission = function() return permission end,
     pop_permission = function()
       return {
         respond = function(id)
@@ -21,7 +23,7 @@ local function render(options, count)
   }
   local tree = transcript.PermissionBlock(nil, {
     store = store,
-    permission = { request = { toolCall = { title = "weave tool read" }, options = options } },
+    permission = permission,
     count = count or 1,
   })
   return tree, answered
@@ -42,6 +44,27 @@ describe("transcript permission block", function()
     },
     { optionId = "reject_once", name = "Reject once", kind = "reject_once" },
   }
+
+  it("opens a scrollable copy of a tall request and answers its actual option", function()
+    local store = require("weave.session_store"):new()
+    local answered
+    local choices = {}
+    for i = 1, 45 do choices[i] = { optionId = tostring(i), name = "Choice " .. i } end
+    store:enqueue_permission({ request = {toolCall = {title = "A large request"}, options = choices},
+      respond = function(id) answered = id end })
+    local popup = transcript.open_permission(store)
+    local rows = vim.api.nvim_buf_get_lines(popup.bufnr, 0, -1, false)
+    assert.is_true(#rows > vim.api.nvim_win_get_height(popup.winid))
+    for row, line in ipairs(rows) do
+      local col = line:find("Choice 45", 1, true)
+      if col then
+        vim.api.nvim_win_set_cursor(popup.winid, {row, col - 1})
+        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<CR>", true, false, true), "xt", false)
+      end
+    end
+    assert.equal("45", answered)
+    assert.is_true(vim.wait(500, function() return not vim.api.nvim_win_is_valid(popup.winid) end))
+  end)
 
   it("stacks the option buttons in a column", function()
     local container = buttons_of(render(options))

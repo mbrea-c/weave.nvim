@@ -49,7 +49,7 @@ M.ACTIONS = {
   { name = "toggle_thoughts", scope = "panel", desc = "toggle thinking" },
   { name = "toggle_diffs", scope = "panel", desc = "toggle edit diffs" },
   { name = "toggle_conceal", scope = "panel", desc = "toggle markdown conceal" },
-  { name = "toggle_follow", scope = "panel", desc = "toggle follow streaming" },
+  { name = "toggle_follow", scope = "panel", desc = "toggle scroll lock" },
   { name = "open_settings", scope = "panel", desc = "open the settings window" },
   { name = "open_overview", scope = "panel", desc = "open the overview" },
   { name = "cycle_permission_mode", scope = "panel", desc = "cycle permission preset" },
