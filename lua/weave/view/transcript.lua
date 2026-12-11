@@ -454,8 +454,11 @@ function M.Transcript(ctx, props)
       children = {
         { comp = ui.button, props = {
           theme = false, label = disclosure, width = vim.api.nvim_strwidth(disclosure), height = 1, on_press = toggle,
+          style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
         } },
-        { comp = ui.text, props = { text = Groups.counts(group, groups), grow = 1, wrap = true } },
+        { comp = ui.text, props = {
+          text = Groups.counts(group, groups), grow = 1, wrap = true, style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
+        } },
       },
     }
   end

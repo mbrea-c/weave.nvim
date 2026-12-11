@@ -125,6 +125,21 @@ describe("tool-call disclosure control", function()
     assert.falsy(store.state.expanded.t1)
   end)
 
+  it("colors the group disclosure and count text in both fold states", function()
+    local app, _, prefs = open("completed")
+    prefs:set("collect_tool_calls", true)
+    for _, control in ipairs({ "[+]", "[-]" }) do
+      local header = control .. " 1 tool call completed"
+      assert.equal(header, vim.trim(lines(app)[1]))
+      assert.is_true(highlighted(app, "WeaveToolGroupSummary", 0, 3))
+      assert.is_true(highlighted(app, "WeaveToolGroupSummary", 4, #header))
+      click(app, 1, 1)
+    end
+    local hl = vim.api.nvim_get_hl(0, { name = "WeaveToolGroupSummary", link = false })
+    assert.truthy(hl.fg)
+    assert.truthy(hl.ctermfg)
+  end)
+
   it("limits a grouped summary's activation to its three-cell disclosure", function()
     local app, store, prefs = open("completed", "list files", 28)
     store:upsert_tool_call({ tool_call_id = "t2", status = "failed" })

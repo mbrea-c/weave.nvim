@@ -795,7 +795,8 @@ just three homes:
 
 Turn on **Collect tool calls** in the sidebar to fold consecutive calls. Press
 `<CR>` on the group's `[+]` to open it or `[-]` to close it. Each call has its
-own `[+]` for inspecting details.
+own `[+]` for inspecting details. The group disclosure and counts use
+`WeaveToolGroupSummary`, which defaults to blue on both light and dark themes.
 Closing and reopening the group preserves each call's expansion. When **Show
 thinking** is off, calls separated only by thinking share a group.
 

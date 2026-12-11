@@ -73,6 +73,7 @@ M.KIND_ICON = {
 
 -- Collapsed/expanded affordance drawn at the head of every tool-call row.
 M.CHEVRON = { collapsed = "[+]", expanded = "[-]" }
+M.TOOL_GROUP_SUMMARY_HL = "WeaveToolGroupSummary"
 
 -- Default foreground per tool-call status. These seed the standalone
 -- WeaveToolHeader*/WeaveToolKindTag* groups below; they are NOT derived
@@ -191,6 +192,9 @@ local function define_panel_highlights()
   local fg = prompt.fg or normal.fg or (vim.o.background == "dark" and 0xffffff or 0x101010)
   vim.api.nvim_set_hl(0, M.PROMPT_FOCUSED_HL, { bg = blend(bg, fg, 0.10), fg = fg, default = true })
   local dark = vim.o.background == "dark"
+  vim.api.nvim_set_hl(0, M.TOOL_GROUP_SUMMARY_HL, {
+    fg = dark and 0x7aa2f7 or 0x315fa6, ctermfg = dark and 111 or 25, default = true,
+  })
   local panel_bg = normal.bg or (dark and 0x181818 or 0xf6f6f6)
   local focused = global_highlight(M.PROMPT_FOCUSED_HL)
   local header_bg = blend(panel_bg, bg, 0.5)
