@@ -547,6 +547,24 @@ type; `<C-n>`/`<C-p>` move the selection, `<CR>`/`<C-y>` apply it. Opened
 from the modal for a session that is not the tab's current one, an **Open in
 panel** button makes it the tab's selection. `q` closes.
 
+#### Authentication
+
+When an agent reports its authentication status, **Session details** shows
+its accounts and marks active ones with a green dot. The agent may also
+supply a name, email, organization, or credential description. This list
+is for display only. Configured credentials may still have expired.
+
+When sign-in is required, the sidebar and **Overview** show a warning
+below the provider. Weave warns once when a signed-in connection signs
+out, even if several sessions share it. Sign in through the provider.
+The warning clears when the agent reports recovery. Agents that report
+no status add nothing to the UI.
+
+Weave queries `auth/status` in the background only when the agent advertises
+`auth.status`. Each `auth/status_update` replaces the connection's snapshot.
+Weave keeps this information in memory and excludes it from the transcript,
+diagnostic logs and `weave_session_introspect`.
+
 ### Workspace diff review
 
 Run `:Weave review` to open a dedicated Neovim tab with two Fibrous panes.
@@ -1031,8 +1049,9 @@ would make them harder to find, not easier.
 With `debug = true`, general debug output is written to
 `stdpath("cache") .. "/weave_debug.log"`.
 
-Independently of `debug`, every ACP message or notification that Weave cannot
-recognize or apply is appended as JSONL to:
+Weave silently ignores unrecognized ACP extension notifications (method
+names starting with `_`). It records other unrecognized ACP messages and
+notifications in a JSONL file regardless of the `debug` setting.
 
 ```
 stdpath("state") .. "/weave/acp-unrecognized.jsonl"

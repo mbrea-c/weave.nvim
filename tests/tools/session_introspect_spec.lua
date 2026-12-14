@@ -105,6 +105,17 @@ describe("weave_session_introspect", function()
     assert.equal("m3", out.config.defaults.effective["model-opt"])
   end)
 
+  it("does not expose the provider's account details", function()
+    local entry = entry_for()
+    Registry.select(entry.key)
+    entry.session:get_store():set_auth_status({ state = "authenticated", accounts = {
+      { label = "Private account", email = "private@example.org", organization = "Private org" },
+    } })
+    local encoded = vim.json.encode(query()):lower()
+    assert.falsy(encoded:find("private", 1, true))
+    assert.falsy(encoded:find("auth_status", 1, true))
+  end)
+
   it("includes defaults for fields not yet advertised", function()
     local entry = entry_for()
     Registry.select(entry.key)

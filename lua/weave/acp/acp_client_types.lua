@@ -29,7 +29,20 @@
 --- @class weave.acp.SessionCapabilities
 --- @field list? boolean
 
+--- @class weave.acp.AuthAccount
+--- @field label string
+--- @field active? boolean
+--- @field description? string
+--- @field name? string
+--- @field email? string
+--- @field organization? string
+
+--- @class weave.acp.AuthStatus
+--- @field state "authenticated"|"unauthenticated"|"not_required"|"unknown"
+--- @field accounts weave.acp.AuthAccount[]
+
 --- @class weave.acp.AgentCapabilities
+--- @field auth? {status?: table}
 --- @field loadSession boolean
 --- @field sessionCapabilities? weave.acp.SessionCapabilities
 --- @field promptCapabilities weave.acp.PromptCapabilities

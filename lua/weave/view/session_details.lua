@@ -110,6 +110,36 @@ local function Details(ctx, props)
     }
   end
 
+  local auth = state.auth_status
+  if auth then
+    rows[#rows + 1] = blank()
+    rows[#rows + 1] = { comp = ui.label, props = { text = "Authentication", style = { text_hl = "Title" } } }
+    local summary = {
+      authenticated = "Credentials configured",
+      unauthenticated = "Sign-in required",
+      not_required = "Sign-in not required",
+      unknown = "Status unknown",
+    }
+    if auth.state ~= "authenticated" or #auth.accounts == 0 then
+      rows[#rows + 1] = { comp = ui.label, props = {
+        text = summary[auth.state], style = { text_hl = auth.state == "unauthenticated" and "DiagnosticWarn" or "@comment" },
+      } }
+    end
+    for _, account in ipairs(auth.accounts) do
+      local marker = account.active and { "● ", hl = "DiagnosticOk" } or { "○ ", hl = "@comment" }
+      rows[#rows + 1] = { comp = ui.paragraph, props = { text = { marker, account.label } } }
+      local details = {}
+      for _, field in ipairs({ "description", "name", "email", "organization" }) do
+        if account[field] then details[#details + 1] = account[field] end
+      end
+      if #details > 0 then
+        rows[#rows + 1] = { comp = ui.paragraph, props = {
+          text = table.concat(details, " · "), style = { padding = { left = 2 }, text_hl = "@comment" },
+        } }
+      end
+    end
+  end
+
   rows[#rows + 1] = blank()
   if #kinds == 0 then
     rows[#rows + 1] = dim("(nothing configurable for this session)")

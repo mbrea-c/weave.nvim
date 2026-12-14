@@ -73,14 +73,19 @@ function M.SessionSection(ctx, props)
   for _, pair in ipairs(labels) do
     local value = state.meta[pair[1]]
     if value then
+      if #lines > 0 then lines[#lines + 1] = "\n" end
       lines[#lines + 1] = pair[2] .. ": " .. value
+    end
+    if pair[1] == "provider" and state.auth_status and state.auth_status.state == "unauthenticated" then
+      if #lines > 0 then lines[#lines + 1] = "\n" end
+      lines[#lines + 1] = { "⚠ Sign-in required", hl = "DiagnosticWarn" }
     end
   end
   local body
   if #lines == 0 then
     body = dim("(connecting…)")
   else
-    body = { comp = ui.label, props = { text = table.concat(lines, "\n") } }
+    body = { comp = ui.label, props = { text = lines } }
   end
   if props.on_details then
     body.comp = ui.button

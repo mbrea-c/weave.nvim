@@ -264,6 +264,29 @@ describe("view.sidebar", function()
     Permissions._reset()
   end)
 
+  it("shows a sign-in warning below the provider only while signed out", function()
+    local store = SessionStore:new()
+    local opened = 0
+    local handle = mount.floating(sidebar.SessionSection, {
+      store = store, on_details = function() opened = opened + 1 end,
+    }, { width = 34, height = 10 })
+    local buf = handle.bufnr
+    store:set_auth_status({ state = "unauthenticated", accounts = {} })
+    assert.truthy(text_of(buf):find("Sign-in required", 1, true))
+    store:set_meta({ provider = "Test agent", model = "test" })
+    local row = locate(buf, "Sign-in required")
+    assert.equal(locate(buf, "Provider: Test agent") + 1, row)
+    assert.equal(row - 1, marks_with(buf, "DiagnosticWarn")[1].row)
+    press_on(handle, "Sign-in required")
+    assert.equal(1, opened)
+    for _, status in ipairs({ "authenticated", "unknown", "not_required" }) do
+      store:set_auth_status({ state = status, accounts = { { label = "private account" } } })
+      assert.falsy(text_of(buf):find("Sign-in required", 1, true))
+      assert.falsy(text_of(buf):find("private account", 1, true))
+    end
+    handle.unmount()
+  end)
+
   it("activating the Session section opens the details handler (requests.md)", function()
     local store = SessionStore:new()
     local opened = 0

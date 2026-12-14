@@ -139,6 +139,34 @@ describe("view.session_details", function()
     handle.close()
   end)
 
+  it("shows live authentication details only for providers that report them", function()
+    local session = started()
+    local store = session:get_store()
+    local handle = SessionDetails.open({ session = session })
+    local function shows(text)
+      return buffer_text(handle.bufnr):find(text, 1, true)
+    end
+    assert.falsy(shows("Authentication"))
+    store:set_auth_status({ state = "authenticated", accounts = {
+      { label = "Work", active = true, name = "Pat", organization = "Example", email = "pat@example.org" },
+      { label = "API key", description = "Local helper", active = true },
+      { label = "Other" },
+    } })
+    for _, value in ipairs({ "Authentication", "● Work", "Pat", "Example", "pat@example.org",
+      "● API key", "Local helper", "○ Other" }) do
+      assert.truthy(shows(value), value)
+    end
+    for status, label in pairs({ unauthenticated = "Sign-in required", unknown = "Status unknown",
+      not_required = "Sign-in not required", authenticated = "Credentials configured" }) do
+      store:set_auth_status({ state = status, accounts = {} })
+      assert.truthy(shows(label), label)
+      assert.falsy(shows("pat@example.org"))
+    end
+    store:set_auth_status(nil)
+    assert.falsy(shows("Authentication"))
+    handle.close()
+  end)
+
   it("status tracks the store live", function()
     local session = started()
     local handle = SessionDetails.open({ session = session })

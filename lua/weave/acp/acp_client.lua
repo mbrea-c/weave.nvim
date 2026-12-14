@@ -43,6 +43,9 @@ end
 --- @field agent_capabilities? weave.acp.AgentCapabilities
 --- @field agent_info? weave.acp.AgentInfo
 --- @field auth_methods weave.acp.AuthMethod[]
+--- @field auth_status? weave.acp.AuthStatus
+--- @field _auth_listeners? table<fun(status?: weave.acp.AuthStatus), boolean>
+--- @field _auth_query_id? integer
 --- @field callbacks table<number, fun(result: table|nil, err: weave.acp.ACPError|nil)>
 --- @field transport? weave.acp.ACPTransportInstance
 --- @field ready_listeners fun(client: weave.acp.ACPClient)[]
@@ -199,11 +202,67 @@ function ACPClient:_setup_transport()
   end
 end
 
+--- Observe the whole connection, including clients attached after initialize.
+--- @param fn fun(status?: weave.acp.AuthStatus)
+--- @return fun() unsubscribe
+function ACPClient:subscribe_auth_status(fn)
+  self._auth_listeners = self._auth_listeners or {}
+  self._auth_listeners[fn] = true
+  fn(self.auth_status)
+  return function() self._auth_listeners[fn] = nil end
+end
+
+--- @param status? weave.acp.AuthStatus
+function ACPClient:_set_auth_status(status)
+  local previous = self.auth_status
+  if vim.deep_equal(previous, status) then return end
+  self.auth_status = status
+  if previous and previous.state == "authenticated" and status and status.state == "unauthenticated" then
+    Logger.notify((self.provider_config.name or self.provider_config.command or "ACP agent") .. ": Sign-in required")
+  end
+  -- A transport disconnect can arrive inside a libuv callback.
+  local function publish()
+    if self.auth_status ~= status then return end
+    for fn in pairs(self._auth_listeners or {}) do fn(status) end
+  end
+  if vim.in_fast_event() then vim.schedule(publish) else publish() end
+end
+
+local function display_field(value)
+  if type(value) ~= "string" then return end
+  local text = vim.trim((value:gsub("%c+", " ")))
+  if text ~= "" then return text end
+end
+
+-- Accounts are display-only. Never infer sign-in state from their presence.
+local function auth_snapshot(params)
+  if type(params) ~= "table" or type(params.state) ~= "string" then return end
+  local state = params.state
+  if state ~= "authenticated" and state ~= "unauthenticated" and state ~= "not_required" then
+    state = "unknown"
+  end
+  local accounts = {}
+  if type(params.accounts) == "table" then
+    for _, raw in ipairs(params.accounts) do
+      local label = type(raw) == "table" and display_field(raw.label)
+      if label then
+        accounts[#accounts + 1] = {
+          label = label, active = raw.active == true or nil,
+          description = display_field(raw.description), name = display_field(raw.name),
+          email = display_field(raw.email), organization = display_field(raw.organization),
+        }
+      end
+    end
+  end
+  return { state = state, accounts = accounts }
+end
+
 --- @param state weave.acp.ClientConnectionState
 function ACPClient:_set_state(state)
   self.state = state
 
   if state == "disconnected" or state == "error" then
+    self:_set_auth_status(nil)
     self:_drain_pending_callbacks(state)
   end
 end
@@ -246,6 +305,7 @@ end
 --- @param method string
 --- @param params table|nil
 --- @param callback fun(result: table|nil, err: weave.acp.ACPError|nil)
+--- @return integer id
 function ACPClient:_send_request(method, params, callback)
   local id = self:_next_id()
   local message = {
@@ -262,6 +322,7 @@ function ACPClient:_send_request(method, params, callback)
   Logger.debug_to_file("request: ", message)
 
   self.transport:send(data)
+  return id
 end
 
 --- @param method string
@@ -365,17 +426,22 @@ end
 --- @protected
 --- @param message weave.acp.ResponseRaw
 function ACPClient:_dispatch_message(message)
-  -- NOT log agent messages chunk to avoid huge logs file
-  if
-    not (
-      message.params
-      and message.params.update
-      and (
-        message.params.update.sessionUpdate == "agent_message_chunk"
-        or message.params.update.sessionUpdate == "agent_thought_chunk"
-      )
-    )
-  then
+  -- Ignore custom notifications before any logging. They can contain private
+  -- provider data, including legacy account status. Requests still need a reply.
+  if not message.id and type(message.method) == "string" and message.method:sub(1, 1) == "_" then return end
+
+  local auth_reply = message.id and message.id == self._auth_query_id and not message.method
+  if auth_reply then
+    self._auth_query_id = nil
+    -- A disconnect may have drained the callback while this reply was queued.
+    -- Keep even that reply out of unmatched-response diagnostics.
+    if not self.callbacks[message.id] then return end
+  end
+  local update = type(message.params) == "table" and message.params.update
+  local kind = type(update) == "table" and update.sessionUpdate
+  -- Skip streaming chunks and both paths that can carry account details.
+  if not auth_reply and message.method ~= "auth/status_update"
+    and kind ~= "agent_message_chunk" and kind ~= "agent_thought_chunk" then
     Logger.debug_to_file(self.provider_config.name, "response: ", message)
   end
 
@@ -403,7 +469,10 @@ end
 --- @param params table
 --- @param raw_message? weave.acp.ResponseRaw
 function ACPClient:_handle_notification(message_id, method, params, raw_message)
-  if method == "session/update" then
+  if method == "auth/status_update" then
+    local status = auth_snapshot(params)
+    if status and self.state ~= "disconnected" and self.state ~= "error" then self:_set_auth_status(status) end
+  elseif method == "session/update" then
     self:__handle_session_update(params)
   elseif method == "session/request_permission" then
     --- @diagnostic disable-next-line: param-type-mismatch
@@ -701,6 +770,16 @@ function ACPClient:_connect()
       auth_methods = {}
     end
     self.auth_methods = auth_methods
+
+    -- Status is optional and never blocks readiness. A push received while
+    -- the query is pending supersedes the potentially older query result.
+    local caps = self.agent_capabilities
+    local auth = type(caps) == "table" and caps.auth
+    if type(auth) == "table" and type(auth.status) == "table" then
+      self._auth_query_id = self:_send_request("auth/status", vim.empty_dict(), function(snapshot, query_err)
+        if not query_err and not self.auth_status then self:_set_auth_status(auth_snapshot(snapshot)) end
+      end)
+    end
 
     -- Check if we need to authenticate
     local auth_method = self.provider_config.auth_method

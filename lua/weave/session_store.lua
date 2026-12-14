@@ -56,6 +56,7 @@ local History = require("weave.transcript_history")
 --- @field editing_queued integer|nil Id of the queued prompt the box is currently editing; the drain HOLDS while it is at the head (a prompt is never sent from under the user)
 --- @field history string[] Sent prompts, oldest -> newest, for prompt-box recall (consecutive dups collapsed)
 --- @field meta weave.store.SessionMeta Provider/agent/model/mode metadata
+--- @field auth_status? weave.acp.AuthStatus Live connection snapshot, never part of conversation metadata
 --- @field hint string Rotating UI hint shown in the sidebar (rotated each turn)
 --- @field commands table[] Slash-command completion items (always includes /new)
 --- @field usage weave.store.Usage|nil Session usage (context tokens + cost) from usage_update; nil until first reported
@@ -535,6 +536,12 @@ function SessionStore:set_meta(meta)
   self:_commit(function(draft)
     draft.meta = vim.tbl_extend("force", {}, draft.meta, meta)
   end)
+end
+
+--- @param status? weave.acp.AuthStatus
+function SessionStore:set_auth_status(status)
+  if self.state.auth_status == status then return end
+  self:_commit(function(draft) draft.auth_status = status end)
 end
 
 --- Replace the session usage snapshot (from ACP usage_update). Replaced

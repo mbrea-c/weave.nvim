@@ -47,6 +47,7 @@ local SessionStore = require("weave.session_store")
 --- @class weave.Session
 --- @field _store weave.store.SessionStore
 --- @field _client? table ACPClient (or an injected double)
+--- @field _unsubscribe_auth? fun()
 --- @field _session_id? string
 --- @field _provider_name string
 --- @field _config_defaults table<string, string> Per-session overrides of provider session_defaults
@@ -224,6 +225,14 @@ function Session:start(opts)
   end
 
   self._client = client
+  -- Sign-in may be required before session/new can succeed. Listen for the
+  -- lifetime of this connection, across conversation resets and restores.
+  if self._unsubscribe_auth then self._unsubscribe_auth() end
+  if client.subscribe_auth_status then
+    self._unsubscribe_auth = client:subscribe_auth_status(function(status)
+      self._store:set_auth_status(status)
+    end)
+  end
 end
 
 --- @private
@@ -1039,6 +1048,11 @@ end
 
 --- Stop the conversation: cancel the ACP session. Does NOT touch views.
 function Session:stop()
+  if self._unsubscribe_auth then
+    self._unsubscribe_auth()
+    self._unsubscribe_auth = nil
+    self._store:set_auth_status(nil)
+  end
   self:_drop_steered()
   self._store:clear_queue()
   require("weave.tool_context").revoke(self)
