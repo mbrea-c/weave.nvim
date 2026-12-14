@@ -76,28 +76,53 @@ local function available(comment)
   return true
 end
 
+-- Check the entire selection before projecting any part of it. A changed
+-- passage in a multi-message comment invalidates the other spans too.
+local function invalid_reason(comment)
+  if not available(comment) then return "unavailable" end
+  for _, span in ipairs(comment.target.spans) do
+    local record = comment._history:get(span.entry_id)
+    local text = record and Content.part(record, span.part)
+    if record and span._read and (record.revision == span.revision or text == nil) then text = span._read() end
+    if not record or type(text) ~= "string" then return "unavailable" end
+    if text:sub(span.start_byte + 1, span.end_byte) ~= span.original then return "changed" end
+  end
+end
+
+-- An image needs source bytes before it has a location in the transcript.
+-- Never put comment bodies, IDs or session objects into the render cache.
+function M.highlights(store, comments)
+  local entries = {}
+  for _, comment in ipairs(comments) do
+    if comment._owner == store and comment.target and comment.target.kind == "transcript"
+        and not invalid_reason(comment) then
+      for _, span in ipairs(comment.target.spans) do
+        if span.part == "text" or span.part == "entry" then
+          local ranges = entries[span.entry_id] or {}
+          ranges[#ranges + 1] = { start_byte = span.start_byte, end_byte = span.end_byte }
+          entries[span.entry_id] = ranges
+        end
+      end
+    end
+  end
+  return entries
+end
+
 function M.resolve(comment)
-  local locations, state = {}, "hidden"
-  local history = comment._history
-  if not available(comment) then state = "unavailable"
-  else
+  local locations, state = {}, invalid_reason(comment)
+  if not state then
     for _, span in ipairs(comment.target.spans) do
-      local record = history:get(span.entry_id)
-      local text = record and Content.part(record, span.part)
-      if record and span._read and (record.revision == span.revision or text == nil) then text = span._read() end
-      if not record or type(text) ~= "string" then state = "unavailable"; break end
-      if text:sub(span.start_byte + 1, span.end_byte) ~= span.original then state = "changed"; break end
       local projected = span.precision == "entry" and Sources.entry_locations(span.entry_id)
         or Sources.project(span.source_id, span.start_byte, span.end_byte)
       for _, loc in ipairs(projected) do locations[#locations + 1] = loc end
     end
-    if state == "hidden" and #locations > 0 then state = "visible" end
+    state = #locations > 0 and "visible" or "hidden"
   end
-  if state == "changed" or state == "unavailable" then locations = {} end
   local first = locations[1]
   return { state = state, orphaned = state == "changed" or state == "unavailable", locations = locations,
     lnum = first and first.row + 1 or comment.lnum, end_lnum = first and first.row + 1 or comment.end_lnum,
-    col = first and first.start_col + 1 or nil, end_col = first and first.end_col or nil }
+    col = first and first.start_col + 1 or nil,
+    end_col = first and math.max(first.start_col + 1, first.end_col) or nil }
 end
 
 function M.refresh(comments)

@@ -64,6 +64,62 @@ wait(function()
   return lines():find("First **selected**", 1, true)
 end)
 panel.close()
+-- A comment added through Raw Peek survives closing the peek. Check the rendered
+-- image, its projected transcript location, and isolation between identical texts.
+local render = require("fibrous.typeset.render")
+local original = render.start
+local renders, sheets_by_seed = {}, {}
+render.start = function(opts, done, started)
+  renders[opts.seed] = (renders[opts.seed] or 0) + 1
+  return original(opts, function(result, ...)
+    if result then
+      sheets_by_seed[opts.seed] = table.concat(vim.fn.readfile(result.dir .. "/sheet-1.svg"), "\n")
+    end
+    done(result, ...)
+  end, started)
+end
+local draft = require("weave.feedback_store")
+draft.remove(comment.id)
+vim.api.nvim_set_hl(0, "WeaveCodeFeedback", { fg = 0x102134, bg = 0xedbe79 })
+local samples = require("weave.session_store"):new()
+for _, kind in ipairs({ "user", "agent" }) do
+  samples:append_entry({ kind = kind, text = "Two **identical phrases** and two identical phrases." })
+end
+local a, b = samples:transcript().records[1].id, samples:transcript().records[2].id
+prefs:set("transcript_markdown", "Typeset")
+local view = require("weave.view.panel").open({ store = samples, prefs = prefs, width = 66 })
+vim.api.nvim_set_current_win(view.transcript.winid)
+local function until_ready(f)
+  assert(vim.wait(15000, f, 20), vim.inspect(renders))
+end
+until_ready(function() return sheets_by_seed[a] and sheets_by_seed[b] end)
+local count = renders[b]
+vim.api.nvim_win_set_cursor(view.transcript.winid, { 1, 0 })
+vim.api.nvim_feedkeys("K", "xt", false)
+local raw = vim.api.nvim_get_current_buf()
+assert(raw ~= view.transcript.bufnr)
+local pending = assert(require("weave.feedback").add({
+  bufnr = raw, body = "This occurrence",
+  range = { lnum = 1, end_lnum = 1, col = 35, end_col = 43 },
+}))
+assert(pending.target.spans[1].original == "identical")
+vim.api.nvim_feedkeys("q", "xt", false)
+until_ready(function() return sheets_by_seed[a]:find("#edbe79", 1, true) and draft.resolve(pending).state == "visible" end)
+assert(sheets_by_seed[a]:find("#102134", 1, true))
+local location = draft.resolve(pending)
+assert(location.end_col >= location.col)
+assert(draft.at_cursor(view.transcript.bufnr, location.lnum).id == pending.id)
+assert(require("weave.feedback").goto_comment(pending.id))
+assert(not sheets_by_seed[b]:find("#edbe79", 1, true) and renders[b] == count)
+local handled = renders[a]
+draft.update(pending.id, "Only editing the comment")
+assert(renders[a] == handled)
+draft.remove(pending.id)
+until_ready(function() return not sheets_by_seed[a]:find("#edbe79", 1, true) end)
+assert(renders[b] == count)
+view.close()
+render.start = original
+
 -- Sample the bitmap itself. Its last pixel is blank sheet past the short line.
 local render = require("fibrous.typeset.render")
 assert(vim.fn.executable(render.tool("inkgrain")) == 1, "Inkgrain is missing")

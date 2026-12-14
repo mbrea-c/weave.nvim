@@ -136,7 +136,8 @@ function M.UserEntry(_, props)
     prompt = { comp = ui.typeset_markdown, props = {
       preview = props.preview, text = props.entry.text, seed = props.record.id, base_dir = props.base_dir,
       surface_hl = Theme.USER_BUBBLE_HL, leading_marker_hl = Theme.USER_MARKER_HL,
-      style = props.typeset_style, fallback = prompt, grow = 1,
+      style = props.typeset_style, fallback = prompt, grow = 1, source = source(props),
+      highlights = props.highlights, highlight_hl = Theme.CODE_FEEDBACK_HL,
     } }
   end
   local children = { prompt }
@@ -251,6 +252,7 @@ function M.AgentEntry(_, props)
       on_key = peek_keys(entry,props) }, children = {{ comp = ui.typeset_markdown, props = {
         preview = props.preview, text = entry.text, seed = props.record.id, base_dir = props.base_dir,
         surface_hl = Theme.PANEL_HL, style = props.typeset_style, source = source(props),
+        highlights = props.highlights, highlight_hl = Theme.CODE_FEEDBACK_HL,
       } }} }
   end
   return {
@@ -410,13 +412,33 @@ function M.Transcript(ctx, props)
     owner.history, owner.handles = history, {}
   end
   local handles = owner.handles
+  local typeset = prefs.transcript_markdown == "Typeset"
+  local draft_tick = ctx.use_state(0)
+  ctx.use_effect(function()
+    if typeset then
+      return require("weave.feedback_store").subscribe(function()
+        draft_tick.set(draft_tick.get() + 1)
+      end)
+    end
+  end, { typeset })
+  local highlights
+  if typeset then
+    draft_tick.get()
+    highlights = FeedbackSource.highlights(store, require("weave.feedback_store").comments())
+    -- Keep memoized entries stable when unrelated comments are added or edited.
+    for id, ranges in pairs(highlights) do
+      local prev = owner.highlights and owner.highlights[id]
+      if prev and vim.deep_equal(prev, ranges) then highlights[id] = prev end
+    end
+  end
+  owner.highlights = highlights
   ctx.use_effect(function()
     return function()
       for _, preview in pairs(handles) do preview:dispose() end
     end
   end, {handles})
   local function preview_for(index)
-    if prefs.transcript_markdown ~= "Typeset" then return end
+    if not typeset then return end
     local record = store:transcript().records[index]
     if not handles[record.id] then handles[record.id] = require("fibrous.typeset").new() end
     return handles[record.id]
@@ -555,7 +577,11 @@ function M.Transcript(ctx, props)
         comp = M.UserEntry,
         key = entry,
         memo = true,
-        props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources, conceal = formatted, preview = preview_for(i), base_dir = props.base_dir, typeset_style = prefs.typeset_style },
+        props = {
+          entry = entry, store = store, record = history.records[i], mapped = state.transcript_sources,
+          conceal = formatted, preview = preview_for(i), base_dir = props.base_dir, typeset_style = prefs.typeset_style,
+          highlights = highlights and highlights[history.records[i].id],
+        },
       }
     elseif entry.kind == "tutor" then
       children[#children + 1] = { comp = M.TutorEntry, key = entry, memo = true, props = { entry = entry, store = store, record = store:transcript().records[i], mapped = state.transcript_sources } }
@@ -580,6 +606,7 @@ function M.Transcript(ctx, props)
           store = store, record = store:transcript().records[i], mapped = state.transcript_sources,
           live = live,
           preview = not live and preview_for(i) or nil, base_dir = props.base_dir, typeset_style = prefs.typeset_style,
+          highlights = highlights and highlights[history.records[i].id],
           conceal = formatted,
           cut = (live and stream.index == i) and stream.cut or nil,
         },

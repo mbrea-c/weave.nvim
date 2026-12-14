@@ -49,6 +49,25 @@ describe("first-class transcript feedback", function()
     assert.falsy(formatted:find("(unnamed buffer)", 1, true))
   end)
 
+  it("projects only live draft ranges from this conversation into typeset messages", function()
+    local store, other = Store:new(), Store:new()
+    for _, s in ipairs({ store, other }) do
+      s:append_entry({ kind = "user", text = "π **selected**" })
+      s:append_entry({ kind = "agent", text = "selected" })
+    end
+    local app = open(store)
+    local c = comment(app, "selected")
+    local highlights = require("weave.transcript_feedback").highlights
+    local id = c.target.spans[1].entry_id
+    assert.same({ [id] = { { start_byte = 5, end_byte = 13 } } }, highlights(store, Draft.comments()))
+    assert.same({}, highlights(other, Draft.comments()))
+    store:transcript().records[1].entry.text = "π **modified**"
+    assert.same({}, highlights(store, Draft.comments()))
+    store:transcript().records[1].entry.text = "π **selected**"
+    Draft.remove(c.id)
+    assert.same({}, highlights(store, Draft.comments()))
+  end)
+
   it("reprojects on resize and raw/prettified mode changes", function()
     local store = Store:new()
     store:append_entry({ kind = "agent", text = "first **selected** word after a longer introduction" })

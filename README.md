@@ -739,6 +739,14 @@ separate stdout/stderr panes support precise ranges; unsupported generated
 content and other custom tool details use an explicitly labelled whole-entry
 anchor. Changed or unavailable targets retain their captured quote and state.
 
+In **Typeset** mode, press `K` on a sent prompt or completed reply to select
+the original Markdown and add a comment. Close the peek with `q` to see the
+passage highlighted in the rendered message using `WeaveCodeFeedback`. The
+highlight follows wrapped text and disappears when the comment is sent or
+discarded. Inline code and math are marked as a unit. Fenced code, diagrams,
+display math and images get an outline around the element. Select visible
+content when possible. Markdown syntax alone may have no visible counterpart.
+
 Transcript comments always belong to their captured conversation. **Pending
 flush** counts and flushes only this session's comments, plus editor-global file
 comments; another session's transcript comments remain pending. Queued delivery
