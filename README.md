@@ -815,7 +815,7 @@ transcript width. Tools appear in first-use order. Each tool gets a separate
 count for each status, in the same order as the header. Here, five reads
 succeeded, two failed and one is still running. Counts update as calls finish.
 
-Completed calls use `WeaveToolGroupName` (muted blue), failed calls use
+Completed calls use `WeaveToolHeaderCompleted` (green), failed calls use
 `WeaveToolHeaderFailed` (red), cancelled calls use `@comment`, and pending
 and running calls share `WeaveToolHeaderInProgress` (amber). The disclosure
 and status totals use `WeaveToolGroupSummary` (blue).
