@@ -801,10 +801,27 @@ just three homes:
 
 **Collect tool calls** folds consecutive calls by default. Press
 `<CR>` on the group's `[+]` to open it or `[-]` to close it. Each call has its
-own `[+]` for inspecting details. The group disclosure and counts use
-`WeaveToolGroupSummary`, which defaults to blue on both light and dark themes.
-Closing and reopening the group preserves each call's expansion. When **Show
-thinking** is off, calls separated only by thinking share a group.
+own `[+]` for inspecting details. Closing and reopening the group preserves
+each call's expansion. When **Show thinking** is off, calls separated only by
+thinking share a group.
+
+```text
+[+] 7 tool calls completed, 2 failed, 1 in progress
+    read ×5 · read ×2 · read · grep ×2
+```
+
+The breakdown stays visible when you expand the group and wraps to the
+transcript width. Tools appear in first-use order. Each tool gets a separate
+count for each status, in the same order as the header. Here, five reads
+succeeded, two failed and one is still running. Counts update as calls finish.
+
+Completed calls use `WeaveToolGroupName` (muted blue), failed calls use
+`WeaveToolHeaderFailed` (red), cancelled calls use `@comment`, and pending
+and running calls share `WeaveToolHeaderInProgress` (amber). The disclosure
+and status totals use `WeaveToolGroupSummary` (blue).
+
+Weave shortens its own tool names, keeps the server prefix for other MCP
+tools and falls back to the call kind when the provider omits the name.
 
 Calls awaiting permission stay outside the group until answered. If a provider
 omits the information needed to identify a client-side request, possible matches

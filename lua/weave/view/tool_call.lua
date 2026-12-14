@@ -277,11 +277,12 @@ end
 --- `<server>:<tool>` when the provider named it, which is still far more use
 --- than the coarse ACP kind. Everything else keeps the kind.
 --- @param tc table ToolCallBlock
+--- @param compact? boolean Omit the Weave prefix in a collected breakdown.
 --- @return string
-function M.tool_tag(tc)
+function M.tool_tag(tc, compact)
   local weave_tool = M.weave_tool(tc)
   if weave_tool then
-    return "w:" .. weave_tool
+    return compact and weave_tool or "w:" .. weave_tool
   end
   local mcp = tc.mcp
   if mcp and type(mcp.tool) == "string" then

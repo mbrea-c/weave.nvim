@@ -1,5 +1,7 @@
--- Each display row is a canonical entry sequence or a group header. A closed
--- group occupies one item. An open group's calls virtualize independently.
+-- Each display item is a canonical entry sequence or a group with a header
+-- and a persistent breakdown. An open group's calls virtualize independently.
+local Theme = require("weave.view.theme")
+local ToolCall = require("weave.view.tool_call")
 local M = {}
 
 local function awaiting(state, id)
@@ -34,11 +36,11 @@ local function project(view, state, show_thoughts)
     if entry.kind == "tool_call" and state.tool_calls[entry.tool_call_id] and not awaiting(state, entry.tool_call_id) then
       local group = projection.tail
       if not group then
-        group = { first = sequence, ids = {}, header = #projection.rows + 1 }
+        group = { first = sequence, members = {}, header = #projection.rows + 1 }
         projection.tail = group
         projection.rows[group.header] = group
       end
-      group.ids[#group.ids + 1] = entry.tool_call_id
+      group.members[#group.members + 1] = { id = entry.tool_call_id }
       projection.group_of[sequence] = group
       if view.open[group.first] then projection.rows[#projection.rows + 1] = sequence end
     elseif entry.kind ~= "thought" or show_thoughts then
@@ -93,34 +95,76 @@ function M.use(ctx, state, history, prefs)
   return projection, view.open, toggle
 end
 
-local function status_counts(group, calls)
-  local completed, failed, cancelled = 0, 0, 0
-  for _, id in ipairs(group.ids) do
-    local status = calls[id].status
-    if status == "completed" then completed = completed + 1
-    elseif status == "failed" then failed = failed + 1
-    elseif status == "cancelled" then cancelled = cancelled + 1 end
+-- The header and each tool use the same buckets in the same order.
+local outcomes = {
+  { status = "completed", hl = Theme.TOOL_GROUP_NAME_HL },
+  { status = "failed", hl = Theme.HEADER_HL.failed },
+  { status = "cancelled", hl = "@comment" },
+  { status = "in_progress", hl = Theme.HEADER_HL.in_progress },
+}
+
+-- Fibrous wraps on whitespace and hard-breaks overlong words. Bind the
+-- count and separator to the name, leaving a break before the next tool.
+local nbsp = "\194\160"
+local function breakdown(tools)
+  local spans = {}
+  for _, tool in ipairs(tools) do
+    for _, outcome in ipairs(outcomes) do
+      local count = tool[outcome.status]
+      if count then
+        if #spans > 0 then spans[#spans + 1] = { nbsp .. "· ", hl = "@comment" } end
+        local label = count == 1 and tool.name or tool.name .. nbsp .. "×" .. count
+        spans[#spans + 1] = { label, hl = outcome.hl }
+      end
+    end
   end
-  local counts = {}
-  local function bucket(count, description)
-    if count == 0 then return end
-    local noun = #counts == 0 and (count == 1 and " tool call" or " tool calls") or ""
-    counts[#counts + 1] = count .. noun .. " " .. description
-  end
-  bucket(completed, "completed")
-  bucket(failed, "failed")
-  bucket(cancelled, "cancelled")
-  bucket(#group.ids - completed - failed - cancelled, "in progress")
-  return table.concat(counts, ", ")
+  return spans
 end
 
-function M.counts(group, projection)
-  -- A streamed token or scroll does not change the counts of a long run.
-  if group.version ~= projection.version then
-    group.counts = status_counts(group, projection.calls)
-    group.version = projection.version
+local function summarize(members)
+  local totals, tools, by_name = {}, {}, {}
+  for _, outcome in ipairs(outcomes) do totals[outcome.status] = 0 end
+  for _, member in ipairs(members) do
+    local name, status = member.name, member.call.status
+    -- Pending calls count as in progress unless held out for permission.
+    if not totals[status] then status = "in_progress" end
+    totals[status] = totals[status] + 1
+    local tool = by_name[name]
+    if not tool then
+      tool = { name = name }
+      tools[#tools + 1] = tool
+      by_name[name] = tool
+    end
+    tool[status] = (tool[status] or 0) + 1
   end
-  return group.counts
+  local counts = {}
+  for _, outcome in ipairs(outcomes) do
+    local count = totals[outcome.status]
+    if count > 0 then
+      local noun = #counts == 0 and (count == 1 and " tool call" or " tool calls") or ""
+      counts[#counts + 1] = count .. noun .. " " .. outcome.status:gsub("_", " ")
+    end
+  end
+  return { counts = table.concat(counts, ", "), breakdown = breakdown(tools) }
+end
+
+function M.summary(group, projection)
+  if group.version == projection.version then return group.summary end
+  -- The store replaces only the changed call. Reuse the other names (which
+  -- may require argument matching) and keep unrelated group props stable.
+  for _, member in ipairs(group.members) do
+    local call = projection.calls[member.id]
+    if call ~= member.call then
+      local name = ToolCall.tool_tag(call, true)
+      if not member.call or name ~= member.name or call.status ~= member.call.status then
+        group.summary = nil
+      end
+      member.call, member.name = call, name
+    end
+  end
+  group.version = projection.version
+  group.summary = group.summary or summarize(group.members)
+  return group.summary
 end
 
 return M

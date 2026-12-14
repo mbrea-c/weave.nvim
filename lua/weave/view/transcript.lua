@@ -286,6 +286,30 @@ function M.ToolCallEntry(_, props)
   }
 end
 
+-- The header and its body occupy one transcript item in either fold state.
+-- Only the header owns the fold key, and only the button handles activation.
+local function ToolGroupEntry(_, props)
+  local disclosure = props.expanded and Theme.CHEVRON.expanded or Theme.CHEVRON.collapsed
+  local width = vim.api.nvim_strwidth(disclosure)
+  local header = {
+    comp = ui.row,
+    props = { gap = 1, on_key = Keys.on_key("toggle_tool_call", props.toggle) },
+    children = {
+      { comp = ui.button, props = {
+        theme = false, label = disclosure, width = width, height = 1, on_press = props.toggle,
+        style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
+      } },
+      { comp = ui.text, props = {
+        text = props.summary.counts, grow = 1, wrap = true, style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
+      } },
+    },
+  }
+  local body = { comp = ui.text, props = {
+    text = props.summary.breakdown, wrap = true, style = { padding = { left = width + 1 } },
+  } }
+  return { comp = ui.col, props = { source_entry = source(props, "entry") }, children = { header, body } }
+end
+
 --- The HEAD permission request with its option buttons, plus a "1 of N" line
 --- when more are queued. Pressing an option pops the head (promoting the
 --- next) and answers the agent via the request's own respond closure — the
@@ -464,23 +488,13 @@ function M.Transcript(ctx, props)
   end
   local children = {}
 
-  local function header(group)
-    local function toggle() toggle_group(group) end
-    local disclosure = open[group.first] and Theme.CHEVRON.expanded or Theme.CHEVRON.collapsed
+  local function group_entry(group)
+    group.toggle = group.toggle or function() toggle_group(group) end
     return {
-      comp = ui.row, key = "tool-group:" .. group.first,
+      comp = ToolGroupEntry, key = "tool-group:" .. group.first, memo = true,
       props = {
-        gap = 1, source_entry = source({ store = store, record = history.records[group.first] }, "entry"),
-        on_key = Keys.on_key("toggle_tool_call", toggle),
-      },
-      children = {
-        { comp = ui.button, props = {
-          theme = false, label = disclosure, width = vim.api.nvim_strwidth(disclosure), height = 1, on_press = toggle,
-          style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
-        } },
-        { comp = ui.text, props = {
-          text = Groups.counts(group, groups), grow = 1, wrap = true, style = { text_hl = Theme.TOOL_GROUP_SUMMARY_HL },
-        } },
+        store = store, record = history.records[group.first], expanded = open[group.first],
+        summary = Groups.summary(group, groups), toggle = group.toggle,
       },
     }
   end
@@ -504,17 +518,17 @@ function M.Transcript(ctx, props)
   for index = window_start, math.min(window_end, count) do
     local prior = #children
     local item = groups and groups.rows[index] or index
-    local is_header = type(item) == "table"
-    local i = is_header and item.first or item
+    local is_group = type(item) == "table"
+    local i = is_group and item.first or item
     local entry = state.entries[i]
-    if is_header then
-      children[#children + 1] = header(item)
+    if is_group then
+      children[#children + 1] = group_entry(item)
     elseif entry.kind == "tool_call" then
       local group = groups and groups.group_of[i]
       -- In button mode the bounded slice can begin midway through an open
       -- group. Keep its disclosure reachable at the start of the slice.
       if group and not visibility and index == window_start then
-        children[#children + 1] = header(group)
+        children[#children + 1] = group_entry(group)
       end
       local tc = state.tool_calls[entry.tool_call_id]
       if tc then
