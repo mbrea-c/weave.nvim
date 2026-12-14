@@ -97,7 +97,7 @@ end
 
 -- The header and each tool use the same buckets in the same order.
 local outcomes = {
-  { status = "completed", hl = Theme.HEADER_HL.completed },
+  { status = "completed", hl = Theme.TOOL_GROUP_NAME_HL },
   { status = "failed", hl = Theme.HEADER_HL.failed },
   { status = "cancelled", hl = "@comment" },
   { status = "in_progress", hl = Theme.HEADER_HL.in_progress },

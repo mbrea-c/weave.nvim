@@ -161,8 +161,7 @@ describe("tool-call disclosure control", function()
     local function check_breakdown()
       assert.equal(body, body_line(app, 2))
       local line, start = lines(app)[2], 1
-      for _, status in ipairs({ "completed", "failed", "in_progress" }) do
-        local hl = Theme.HEADER_HL[status]
+      for _, hl in ipairs({ "WeaveToolGroupName", Theme.HEADER_HL.failed, Theme.HEADER_HL.in_progress }) do
         local col = assert(line:find("read", start, true)) - 1
         assert.is_true(highlighted(app, hl, col, col + 4, 2), hl)
         start = col + 5
